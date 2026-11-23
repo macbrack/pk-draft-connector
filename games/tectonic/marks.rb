@@ -67,14 +67,17 @@ module DraftMarks
 
   module BoxIconHook
     # The icon's picture is the game's cached one: a marked icon draws on its own copy instead (IconSprite disposes
-    # it with the icon, as it would the cached one).
+    # it with the icon, as it would the cached one). Setting a sprite's bitmap resets the part it shows to the whole
+    # picture, so the frame the game picked is put back.
     def refresh
       super
       return unless @_iconbitmap && DraftMarks.badge?(@pokemon)
       shared = @_iconbitmap
       @_iconbitmap = shared.copy
       shared.dispose
+      frame = Rect.new(src_rect.x, src_rect.y, src_rect.width, src_rect.height)
       self.bitmap = @_iconbitmap.bitmap
+      self.src_rect = frame
       DraftMarks.stamp_icon(bitmap)
     end
   end

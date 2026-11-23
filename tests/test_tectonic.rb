@@ -110,6 +110,11 @@ check("a challenge fought with the player's own party (the Battle Monument) stil
       PokeBattle_Battle.new(real).tap(&:pbStartBattle).seen == [true, false, false, false])
 $PokemonGlobal.challenge = nil
 
+class PokeBattle_CableClub < PokeBattle_Battle; end
+R.bits = roster([21])
+check("a Cable Club link battle blocks nothing (both games must play it the same)",
+      PokeBattle_CableClub.new(real).tap(&:pbStartBattle).seen == [true, true, true, false])
+
 # ---- marks ----
 $drawn = []
 def pbDrawImagePositions(bitmap, spots) spots.each { |s| $drawn << [bitmap, *s[0, 3]] } end
@@ -121,12 +126,17 @@ class IconPic
   def copied?; @copied; end
   def dispose; @disposed = true; end
 end
+Rect = Struct.new(:x, :y, :width, :height) unless defined?(Rect)
 class PokemonBoxIcon
-  attr_accessor :bitmap
+  attr_reader :bitmap
+  attr_accessor :src_rect
   def initialize(pokemon) @pokemon = pokemon; refresh end
+  # Like a sprite's: a new bitmap shows all of it.
+  def bitmap=(b) @bitmap = b; @src_rect = Rect.new(0, 0, b.width, b.height) end
   def refresh
     @_iconbitmap = IconPic.new
     self.bitmap = @_iconbitmap.bitmap
+    self.src_rect = Rect.new(0, 0, 64, 64)   # the game shows one 64x64 frame
   end
   def pic; @_iconbitmap; end
 end
@@ -140,7 +150,8 @@ icons = ->(mon) { $drawn.clear; [PokemonBoxIcon.new(mon), $drawn.dup] }
 icon, drawn = icons.(rat)
 check("a drafted Pokemon's box icon gets its own copy of the picture, stamped on both frames",
       icon.pic.copied? && icon.bitmap.equal?(icon.pic.bitmap) && $shared.last.disposed &&
-      drawn == [[icon.bitmap, DraftMarks::BADGE, 42, 44], [icon.bitmap, DraftMarks::BADGE, 106, 44]])
+      drawn == [[icon.bitmap, DraftMarks::BADGE, 42, 44], [icon.bitmap, DraftMarks::BADGE, 106, 44]] &&
+      icon.src_rect.to_a == [0, 0, 64, 64])
 icon, drawn = icons.(pika)
 check("an undrafted one keeps the game's shared picture, unmarked", !icon.pic.copied? && drawn.empty?)
 check("boxed Pokemon are the player's; eggs and other people's Pokemon never are",

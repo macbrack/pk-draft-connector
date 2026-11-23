@@ -11,6 +11,9 @@
 # (a Battle Frontier challenge's rentals, while their real party is set aside) is left alone; a challenge fought
 # with their own Pokemon (the Battle Monument) is still blocked. If no drafted party member can fight, the battle is
 # lost at once, as with a fainted party.
+#
+# A Cable Club link battle is left alone: both games play it out move by move, so a Pokemon only one of them won't
+# send out would split the two battles apart.
 module DraftRoster
   class << self
     # Marks the player's own undrafted Pokemon in this battle's party; returns the ones it marked.
@@ -39,6 +42,11 @@ module DraftRoster
       old.is_a?(Array) && !old.equal?($Trainer.party) ? old : nil
     end
 
+    # A Cable Club battle against another player's game (the Chasm Cable Club plugin's battle class).
+    def linked?(battle)
+      defined?(PokeBattle_CableClub) && battle.is_a?(PokeBattle_CableClub)
+    end
+
     # Takes the mark off, leaving nothing behind in the save.
     def unblock(marked)
       marked.each { |p| p.remove_instance_variable(:@draft_blocked) if p.instance_variable_defined?(:@draft_blocked) }
@@ -62,7 +70,7 @@ module DraftRoster
 
   module BattleHook
     def pbStartBattle
-      marked = DraftRoster.block(@party1)
+      marked = DraftRoster.linked?(self) ? [] : DraftRoster.block(@party1)
       if DraftRoster.nobody_left?(marked)
         pbMessage(_INTL("{1} has no drafted Pokémon that can battle!", $Trainer.name))
         return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost

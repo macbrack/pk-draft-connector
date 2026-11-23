@@ -31,14 +31,16 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
    one, costs milliseconds. Use `respond_to?` and nil checks. Network code runs only on background threads and
    catches everything, since an exception that escapes a thread stops the game.
 2. **Only the player's own Pokemon**: never a partner's, never while playing another character, never a lent team.
-   With no drafted Pokemon able to fight, the player loses the battle (MacLeod's rules).
+   With no drafted Pokemon able to fight, the player loses the battle (MacLeod's rules). A link battle against
+   another player's game (Tectonic's Cable Club) blocks nothing: both games must play it out the same.
 3. **The contract is poke-drafter's `docs/game-sync-spec.md`**: link files, payload v1, the roster bitset. File names
    (`draft_link*.json`, `draft_claims.txt`, `draft_roster.txt`) and the save field `draft_checks_hidden` are shared
    with older installs: never rename them.
 4. Tectonic numbers its Pokemon its own way: send `GameData::Species.get(species).id_number` (never a form's), the
-   key and the game's form; the bot maps them and writes the roster in those numbers. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
+   key and the game's form; the bot maps them and writes the roster in those numbers.
+5. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
    plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
-5. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
+6. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
 
 ## Commands
 Tests `ruby tests/run.rb`; lint `ruby tools/lint.rb`; build `ruby tools/build.rb`; release: README, "Developing".

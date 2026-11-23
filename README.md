@@ -7,7 +7,7 @@ Aura pack ([macbrack/rejuvenation-plus](https://github.com/macbrack/rejuvenation
 | Feature | What the player sees |
 |---|---|
 | Box sync | The party, PC boxes and trainer card (badges, ID, money, Pokedex, play time, sprite) reach the bot's `/caught` and Trainer info whenever they change, a few seconds after the change settles. Offline play is fine; it catches up later. |
-| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. |
+| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. Link battles with a friend's game block nothing. |
 | Draft marks | A gold check on drafted Pokemon in the PC and summary, which can be turned off per save (Rejuvenation: the PC box menu's "Hide Draft Checks"; Tectonic: Options, User Interface Options, "Draft Checks"), and a mark on wild Pokemon the player can catch whose family is drafted (Rejuvenation: a DRAFTED banner; Tectonic: the gold check after the level). |
 
 Nothing happens until the game folder has a link file from the bot, so the mod is safe to keep installed.
