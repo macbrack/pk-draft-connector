@@ -1,3 +1,42 @@
 # Pokemon Draft Connector
 
-Connects Pokemon fan games to the draft bot (macbrack/poke-drafter).
+Connects a Pokemon fan game to the draft bot ([macbrack/poke-drafter](https://github.com/macbrack/poke-drafter)), and
+does nothing else: no new Pokemon, items or battle changes. It works on its own or next to other mods, such as the
+Aura pack ([macbrack/rejuvenation-plus](https://github.com/macbrack/rejuvenation-plus)).
+
+| Feature | What the player sees |
+|---|---|
+| Box sync | The party, PC boxes and trainer card (badges, ID, money, Pokedex, play time, sprite) reach the bot's `/caught` and Trainer info whenever they change, a few seconds after the change settles. Offline play is fine; it catches up later. |
+| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. |
+| Draft marks | A gold check on drafted Pokemon in the PC and summary, which the PC box menu's "Hide Draft Checks" turns off per save, and a DRAFTED banner on wild Pokemon the player can catch whose family is drafted. |
+
+Nothing happens until the game folder has a link file from the bot, so the mod is safe to keep installed.
+
+## Games
+
+| Game | Status | Install |
+|---|---|---|
+| Pokemon Rejuvenation | Everything above | Unzip `draft-connector-rejuvenation.zip` into the game folder (next to `Game.exe`). It adds `patch/Mods/zzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Tectonic | Planned | |
+| Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
+
+Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. The first save
+loaded after that claims the link; other saves in the folder send nothing. A new `/gamelink` replaces the old file.
+
+**Updating** is unzipping the new release over the old one. **With the Aura pack** (version 1.7.0 and later) install
+both; older Aura versions have their own copy of the draft code, so update Aura first.
+
+## Developing
+
+The sync code is written once and shared: `core/` holds what every Essentials game uses (link files and claims, the
+payload, the webhook client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
+and its marks. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
+`docs/game-sync-spec.md`.
+
+- Tests: `ruby tests/run.rb` (each file alone: `ruby tests/test_<name>.rb`)
+- Lint: `ruby tools/lint.rb`
+- Build: `ruby tools/build.rb` writes `dist/<game>/`, laid out like the game folder.
+- Release: add a `## X.Y.Z - date` section to `CHANGELOG.md`, merge, then run the `release` workflow on `main` with
+  that version. It publishes one zip per game.
+
+Agents and contributors: read [AGENTS.md](AGENTS.md) first.

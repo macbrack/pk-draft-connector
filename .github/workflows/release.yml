@@ -1,0 +1,42 @@
+name: release
+# Publishes a GitHub Release with one zip per game (draft-connector-<game>.zip), each unzipped straight into that
+# game's folder. Run it from the Actions tab (or the API) on main with a version like 1.0.0; it creates the v1.0.0 tag
+# on that commit. The version needs its own "## 1.0.0" section in CHANGELOG.md; that becomes the notes.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, for example 1.0.0 (needs a "## 1.0.0" CHANGELOG section)'
+        required: true
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04  # LTS pin: runner changes come through a reviewed PR, not a silent ubuntu-latest move
+    timeout-minutes: 10
+    steps:
+      - name: Work out the tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "run it on main, not $GITHUB_REF"; exit 1; }
+          tag="v${INPUT_VERSION#v}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "not a version tag: $tag"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          ruby-version: '3.1'
+      - run: ruby tools/lint.rb
+      - run: ruby tests/run.rb
+      - run: ruby tools/build.rb "$TAG" --zip
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--target "$GITHUB_SHA")
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          gh release create "$TAG" dist/*.zip --title "Pokemon Draft Connector $TAG" --notes-file dist/notes.md "${flags[@]}"

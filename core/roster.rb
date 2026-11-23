@@ -1,0 +1,134 @@
+# Draft roster: which species the player drafted, read back from the draft bot (macbrack/poke-drafter).
+#
+# The bot keeps one roster message per linked trainer in its hidden channel and edits it whenever their drafted
+# families change. The link file of the save that's loaded (DraftTracker.link: each playthrough claims its own)
+# names that message as "roster"; this reads it back through the same webhook (Discord lets a webhook read its own
+# messages), on a background thread while on the overworld: when the link changes, then every few minutes. The last
+# roster of each link is kept in `draft_roster.txt` next to the link files, so it holds offline and from the first
+# battle after a restart. A link file without "roster" (made before rosters began) blocks nothing.
+#
+# The roster is `draft-roster v1 <url-safe base64>`: a bitset, bit n set when species id n (the dex number the
+# tracker sends) is drafted. A pick is a whole family, so every stage, form and Mega is set. An empty roster (no picks
+# yet, or a draft just started) blocks nothing: the draft hasn't reached this trainer.
+#
+# Each game's own file keeps undrafted Pokemon out of its battles and marks drafted ones; they ask `in_force?` and
+# `drafted?` here.
+module DraftRoster
+  CACHE_FILE = 'draft_roster.txt'
+  PREFIX = 'draft-roster v1 '
+  CHECK_EVERY = 120          # map frames between looks (about 3 s at 40 fps)
+  READ_EVERY = 300           # seconds between reads of the roster message
+  RETRY_AFTER = 60           # seconds after a read that failed (offline, Discord down)
+  CACHE_KEEP = 8             # rosters kept on disk (one per link in use)
+
+  @frames = 0
+  @bits = nil                # the roster's bitset (a binary String), nil while there's none
+  @roster_id = nil           # the roster message the bitset came from
+  @next_read = 0
+  @thread = nil
+
+  class << self
+    attr_accessor :bits, :roster_id, :next_read, :thread, :off
+
+    # Called once per map frame: only counts, unless it's time to look.
+    def tick
+      return if @off
+      @frames += 1
+      return if @frames < CHECK_EVERY
+      @frames = 0
+      look
+    rescue StandardError => e
+      @off = true   # a fault must never stop the game: switch off for this session, so it never raises twice
+      echoln("Draft roster switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+    end
+
+    def look(now = Time.now.to_i)
+      link = DraftTracker.link
+      id = link && link['roster'].to_s =~ /\A\d+\z/ ? link['roster'] : nil
+      if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
+        @roster_id = id
+        @bits = id ? load_cache(id) : nil
+        @next_read = 0
+      end
+      return if id.nil? || busy? || now < @next_read
+      @next_read = now + RETRY_AFTER   # until this read succeeds
+      url = "#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}"
+      @thread = Thread.new do
+        text = fetch(url)
+        bits = parse(text)
+        if bits && @roster_id == id
+          @bits = bits
+          save_cache(id, text)
+          @next_read = now + READ_EVERY
+        end
+      end
+    end
+
+    def busy?
+      !@thread.nil? && @thread.alive?
+    end
+
+    # Whether the roster lets this species battle. True when there's no roster or it's empty: nothing is blocked.
+    def drafted?(dexnum)
+      return true unless blocking?
+      return false unless dexnum.is_a?(Integer) && dexnum >= 0
+      byte = @bits.getbyte(dexnum >> 3)
+      !byte.nil? && byte[dexnum & 7] == 1
+    end
+
+    def blocking?
+      !@bits.nil? && @bits.each_byte.any? { |b| b != 0 }
+    end
+
+    # Whether the draft applies right now: a roster with picks, and the player is playing as themselves.
+    def in_force?
+      blocking? && !DraftGame.other_character?
+    end
+
+    # The bitset of a roster message's content, nil for anything else (an old or unknown format keeps the last).
+    def parse(text)
+      return nil unless text.is_a?(String) && text.start_with?(PREFIX)
+      b64 = text[PREFIX.length..].strip
+      return nil unless b64.match?(/\A[A-Za-z0-9_-]*={0,2}\z/)
+      b64.tr('-_', '+/').unpack1('m')
+    end
+
+    # The roster message's content (Discord answers the message as JSON), or nil. Background thread only.
+    def fetch(url)
+      m = DraftHTTP.get(url).to_s.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)"/)
+      m && m[1].gsub(/\\(.)/, '\1')
+    end
+
+    # The cache: an "<roster message id>" line, then its content, for the CACHE_KEEP rosters read last (one per link
+    # file in use: several saves can each have their own).
+    def cached
+      return {} unless File.exist?(CACHE_FILE)
+      File.read(CACHE_FILE).split("\n").each_slice(2).select { |id, text| id.to_s.match?(/\A\d+\z/) && text }.to_h
+    rescue SystemCallError
+      {}
+    end
+
+    def load_cache(id)
+      parse(cached[id].to_s.strip)
+    end
+
+    def save_cache(id, text)
+      rosters = cached.reject { |k, _| k == id }.to_a.last(CACHE_KEEP - 1) << [id, text]
+      File.write("#{CACHE_FILE}.tmp", rosters.map { |k, t| "#{k}\n#{t}\n" }.join)
+      File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
+    rescue StandardError
+      nil   # a read-only folder: the roster still holds for this session
+    end
+  end
+
+  module SceneHook
+    def update
+      super
+      DraftRoster.tick
+    end
+  end
+end
+
+class Scene_Map
+  prepend DraftRoster::SceneHook
+end
