@@ -1,0 +1,41 @@
+# Pokemon Draft Connector: guide for agents and developers
+
+The one guide for changing this repo. `CLAUDE.md` only imports it; edit this file. README says what the mod does.
+
+## Purpose
+Connects fan games to the draft bot (macbrack/poke-drafter): box and trainer card sync, battle blocking of undrafted
+Pokemon, draft marks. Nothing else: no gameplay content. MacLeod owns the project and brings the requests.
+
+## How to work here
+MacLeod's standards are the same as in macbrack/rejuvenation-plus's AGENTS.md ("How to work here", steps 1-13, from
+his craft plugin): cost check first and last, the long-term solution, search before adding, never break what works
+(pin callers with tests first), reproduce bugs with a failing test, finished-product bar, docs in the same change,
+an independent check (club) before delivery, decide or ask. Merge your own PR once CI is green and it passed the
+club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook URL.
+
+## Layout (one owner per concept)
+- `core/http.rb`, `DraftHTTP`: the only network code. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
+  mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
+- `core/tracker.rb`, `DraftTracker`: link files, claims, the payload, when to post.
+- `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
+- `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
+  game defines the same methods; core calls nothing else game-specific.
+- `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks.
+- `tools/build.rb`, `GAMES`: each game's sources in load order, where its script and assets go. A new source file
+  must be listed there (`tests/test_build.rb` fails otherwise).
+
+## Rules
+1. **Never raise in hot paths.** Players (MacLeod included) keep `$DEBUG` on, where every exception, even a rescued
+   one, costs milliseconds. Use `respond_to?` and nil checks. Network code runs only on background threads and
+   catches everything, since an exception that escapes a thread stops the game.
+2. **Only the player's own Pokemon**: never a partner's, never while playing another character, never a lent team.
+   With no drafted Pokemon able to fight, the player loses the battle (MacLeod's rules).
+3. **The contract is poke-drafter's `docs/game-sync-spec.md`**: link files, payload v1, the roster bitset. File names
+   (`draft_link*.json`, `draft_claims.txt`, `draft_roster.txt`) and the save field `draft_checks_hidden` are shared
+   with older installs: never rename them.
+4. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
+   plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
+5. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
+
+## Commands
+Tests `ruby tests/run.rb`; lint `ruby tools/lint.rb`; build `ruby tools/build.rb`; release: README, "Developing".

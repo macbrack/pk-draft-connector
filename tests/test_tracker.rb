@@ -1,0 +1,196 @@
+# Draft tracker (core/tracker.rb, with Rejuvenation's DraftGame): sends the party and boxes to the draft bot's
+# webhook once a change holds still, never while playing as another character, and retries a failed post a minute later.
+require_relative 'support/rejuvenation'
+require 'json'
+require 'tmpdir'
+require 'zlib'
+
+# The base game's Pokemon (Scripts/Pokemon.rb: species, form, level, dexnum, isEgg?), trainer and storage.
+Mon = Struct.new(:dexnum, :species, :form, :level, :egg) { def isEgg?; egg; end }
+Box = Struct.new(:pokemon)
+$Trainer = Struct.new(:name, :numbadges, :party, :id, :badges).new("Aby \"Ace\"", 3, [Mon.new(1, :BULBASAUR, 0, 12, false), nil,
+                                                                           Mon.new(0, :EGG, 0, 1, true)], 111)
+$PokemonStorage = Struct.new(:boxes).new([Box.new([nil, Mon.new(19, :RATTATA, 1, 4, false)]), Box.new([nil])])
+$game_switches = {}
+
+T = DraftTracker
+LINK = 'draft_link.json'   # the name every link file had before the bot named them per trainer
+posts = []
+DraftHTTP.client = :net_http   # Rejuvenation ships net/http: the gzipped file
+DraftHTTP.singleton_class.send(:define_method, :post_file) { |url, note, body, name, type| posts << [url, body, name, note]; @ok }
+def DraftHTTP.ok=(v) @ok = v end
+DraftHTTP.ok = true
+look = ->(now) { T.look(now); T.thread&.join }
+
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    look.(1000); look.(1003)
+    check("no link file, no post", posts.empty?)
+
+    File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "c0de"}')
+    look.(1006)
+    check("a change waits one more look to hold still", posts.empty?)
+    look.(1009)
+    check("then posts to the link's webhook", posts.length == 1 && posts[0][0] == "https://discord.com/api/webhooks/1/x")
+    url, body, name, note = posts[0]
+    data = JSON.parse(Zlib.gunzip(body))
+    check("gzipped JSON with the link code and trainer", name == "pc.json.gz" && data["v"] == 1 &&
+           data["code"] == "c0de" && data["name"] == "Aby \"Ace\"" && data["badges"] == 3)
+    check("party and boxes, eggs left out", data["party"] == [{ "d" => 1, "s" => "BULBASAUR", "f" => 0, "l" => 12 }] &&
+           data["boxes"] == [{ "d" => 19, "s" => "RATTATA", "f" => 1, "l" => 4 }], data.inspect)
+    check("a readable note", note == "Aby: 1 in the party, 1 in the boxes")
+
+    look.(1030); look.(1033)
+    check("nothing changed, nothing sent", posts.length == 1)
+
+    $Trainer.party[0].level = 13
+    look.(1040)
+    check("a change waits the minimum gap after the last post", posts.length == 1)
+    look.(1060); look.(1063)
+    check("a level up is sent", posts.length == 2 && JSON.parse(Zlib.gunzip(posts[1][1]))["party"][0]["l"] == 13)
+
+    $game_switches[:NotPlayerCharacter] = true
+    $Trainer.party << Mon.new(25, :PIKACHU, 0, 30, false)
+    look.(1100); look.(1103)
+    check("nothing while playing as another character", posts.length == 2)
+    $game_switches[:NotPlayerCharacter] = false
+
+    DraftHTTP.ok = false
+    look.(1110); look.(1113)
+    check("a failed post is tried", posts.length == 3)
+    look.(1130); look.(1150)
+    check("and not again within a minute", posts.length == 3)
+    DraftHTTP.ok = true
+    look.(1174)
+    check("then retried with what the boxes hold", posts.length == 4 && JSON.parse(Zlib.gunzip(posts[3][1]))["party"].length == 2)
+    look.(1200); look.(1203)
+    check("and once taken, not sent again", posts.length == 4)
+
+    File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/2/y", "trainer": "Aby", "code": "n3w"}')
+    File.utime(Time.now, Time.now + 5, LINK)   # a newer file, even within the same second
+    look.(1300); look.(1303)
+    check("a new link file takes over without a restart", posts.length == 5 && posts[4][0].include?("/2/y") &&
+           JSON.parse(Zlib.gunzip(posts[4][1]))["code"] == "n3w")
+    File.delete(LINK)
+    $Trainer.party[0].level = 14
+    look.(1400); look.(1403)
+    check("a removed link file stops sending", posts.length == 5)
+
+    # One link per playthrough (its trainer ID): the first save loaded after a link file arrives claims it.
+    link_file = ->(file, hook, code, age, trainer = 'Aby') do
+      File.write(file, %({"webhook": "https://discord.com/api/webhooks/#{hook}", "trainer": "#{trainer}", "code": "#{code}"}))
+      File.utime(Time.now, Time.now + age, file)
+    end
+    sends = ->(now) { n = posts.length; look.(now); look.(now + 3); posts[n..].map { |p| JSON.parse(Zlib.gunzip(p[1]))["code"] } }
+    link_file.('draft_link-Aby.json', '3/z', 'run1', 10)
+    $Trainer.party[0].level = 15
+    check("a link file named for its trainer works too", sends.(1500) == ['run1'])
+    check("and the save that's loaded claims it", File.read(T::CLAIMS_FILE) == "run1 111\n")
+    $Trainer.id = 222   # another save in the same folder, another playthrough
+    $Trainer.party[0].level = 16
+    check("another playthrough's save sends nothing", sends.(1600) == [] && T.link.nil?)
+    link_file.('draft_link-Duckie.json', '4/w', 'run2', 20, 'Duckie')   # a second player on this PC
+    check("a second link file is claimed by the save loaded next", sends.(1700) == ['run2'] &&
+           File.read(T::CLAIMS_FILE).lines.sort == ["run1 111\n", "run2 222\n"])
+    $Trainer.id = 111
+    check("each save sends with its own link", sends.(1800) == ['run1'])
+    $Trainer.id = 333
+    $Trainer.party[0].level = 17
+    check("a third playthrough sends nothing", sends.(1900) == [])
+    link_file.('draft_link-Aby.json', '3/z', 'run1b', 30)   # a new /gamelink: a new code, free to claim again
+    check("a new /gamelink moves the link to the save loaded next", sends.(2000) == ['run1b'] &&
+           File.read(T::CLAIMS_FILE).lines.sort == ["run1b 333\n", "run2 222\n"])
+    $Trainer.id = 111
+    $Trainer.party[0].level = 18
+    check("and the old playthrough no longer sends", sends.(2100) == [])
+    T.instance_variable_set(:@link_stamp, nil)   # a restart: the claims come back from the file
+    $Trainer.id = 222
+    check("claims last across restarts", T.link && T.link['code'] == 'run2')
+    $game_switches[:NotPlayerCharacter] = true   # a character switch: the player's own ID is in PlayerDataBackup
+    $Trainer.id = 999
+    $game_variables = { PlayerDataBackup: [[], 0, 0, 222] }
+    check("while playing as another character the link stays the player's", T.link && T.link['code'] == 'run2')
+    $game_switches[:NotPlayerCharacter] = false
+
+    # Upgrading: the save claimed the old draft_link.json, then a new /gamelink arrives under the new name.
+    Dir.glob('draft_link*.json').each { |f| File.delete(f) }
+    File.delete(T::CLAIMS_FILE)
+    $Trainer.id = 111
+    link_file.(LINK, '5/v', 'old', 40)
+    check("an upgraded single save claims its old draft_link.json", T.link && T.link['code'] == 'old')
+    link_file.('draft_link-aby.json', '5/v', 'new', 50)
+    check("a newer link for the same trainer replaces it, whatever its name", T.link && T.link['code'] == 'new' &&
+           File.read(T::CLAIMS_FILE) == "new 111\n")
+    File.write('draft_link-aby (1).json', %({"webhook": "https://discord.com/api/webhooks/5/v", "trainer": "Aby", ) +
+               %("code": "newer", "draft": "live"}))
+    File.utime(Time.now, Time.now + 60, 'draft_link-aby (1).json')
+    check("a browser's renamed copy counts as the newest", T.link && T.link['code'] == 'newer')
+    File.binwrite('draft_link-junk.json', "\xFF\xFE\"\x00w\x00\x80\x81".b)
+    File.utime(Time.now, Time.now + 70, 'draft_link-junk.json')
+    check("a file that isn't text is skipped, never a fault", T.link && T.link['code'] == 'newer')
+    File.binwrite(T::CLAIMS_FILE, "\xFF\xFE\x80".b)
+    T.instance_variable_set(:@link_stamp, nil)
+    check("and so is an unreadable claims file", T.link && T.link['code'] == 'newer')
+  end
+end
+
+# The trainer card (Scripts/TrainerCard.rb) rides along: badges earned, ID, money, Pokedex, play time, sprite.
+$Trainer.badges = [true, true, true, false, true]
+$Trainer.numbadges = 4
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    T.instance_variable_set(:@link_stamp, nil)
+    File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/6/u", "trainer": "Aby", "code": "card"}')
+    n = posts.length
+    look.(5000); look.(5003)
+    check("the card's badges are sent", posts.length == n + 1 &&
+           JSON.parse(Zlib.gunzip(posts[-1][1]))["card"]["badges"] == [0, 1, 2, 4], posts[-1] && Zlib.gunzip(posts[-1][1]))
+    $Trainer.badges[3] = true
+    $Trainer.numbadges = 5
+    look.(5100); look.(5103)
+    check("a new badge alone is sent", posts.length == n + 2 &&
+           JSON.parse(Zlib.gunzip(posts[-1][1])).values_at("badges", "card").then { |b, c| b == 5 && c["badges"] == [0, 1, 2, 3, 4] })
+
+    # The rest of the card, with the engine's pieces (Trainer, Pokedex, Graphics' play clock, the sprite lookup).
+    File.binwrite('trainer000_0.png', "\x89PNG fake".b)
+    Dex = Struct.new(:getOwnedCount, :getSeenCount)
+    $Trainer.define_singleton_method(:publicID) { |id| id % 65536 }
+    $Trainer.define_singleton_method(:money) { 12_345 }
+    $Trainer.define_singleton_method(:pokedex) { Dex.new(40, 90) }
+    $Trainer.define_singleton_method(:trainertype) { :PROTAG }
+    Object.send(:define_method, :pbPlayerSpriteFile) { |type| type == :PROTAG ? 'trainer000_0' : nil }
+    Object.send(:define_method, :pbResolveBitmap) { |f| File.exist?("#{f}.png") ? "#{f}.png" : nil }
+    Object.send(:private, :pbPlayerSpriteFile, :pbResolveBitmap)
+    $game_variables = { V13Story: 11 }
+    clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    Object.const_set(:Graphics, Module.new)
+    Graphics.define_singleton_method(:time_passed) { 3600 * 40 }
+    Graphics.define_singleton_method(:start_playing) { clock - 120 }
+    look.(5200); look.(5203)
+    card = posts.length == n + 3 && JSON.parse(Zlib.gunzip(posts[-1][1]))["card"]
+    check("a new sprite is sent, with the whole card", card && card.values_at("id", "money", "owned", "seen", "badge_art") ==
+           [111, 12_345, 40, 90, 1] && card["sprite"].unpack1('m0') == "\x89PNG fake".b && (3720..3725).cover?(card["time"]),
+           card.to_s)
+    look.(5300); look.(5303)
+    check("money and play time alone start no post", posts.length == n + 3)
+    File.binwrite('trainer000_0.gif', "GIF89a fake".b)   # pbResolveBitmap prefers a .gif of the same name
+    Object.send(:define_method, :pbResolveBitmap) { |f| File.exist?("#{f}.gif") ? "#{f}.gif" : nil }
+    look.(5400); look.(5403)
+    card = posts.length == n + 4 && JSON.parse(Zlib.gunzip(posts[-1][1]))["card"]
+    check("a sprite that isn't a PNG is left out, and the card still goes", card && !card.key?("sprite") &&
+           card["badges"] == [0, 1, 2, 3, 4], card.to_s)
+  end
+end
+
+# The overworld drives it: Scene_Map#update still runs, and every CHECK_EVERY frames it looks.
+looks = 0
+T.singleton_class.send(:alias_method, :__look, :look)
+T.singleton_class.send(:define_method, :look) { |*a| looks += 1 }
+class Scene_Map; def update; @ran = (@ran || 0) + 1; end; attr_reader :ran; end
+scene = Scene_Map.new
+(T::CHECK_EVERY * 2).times { scene.update }
+check("Scene_Map#update runs and looks every #{T::CHECK_EVERY} frames", scene.ran == T::CHECK_EVERY * 2 && looks == 2)
+T.singleton_class.send(:define_method, :look) { |*a| looks += 1; raise NoMethodError, "broken" }
+(T::CHECK_EVERY * 3).times { scene.update }
+check("a tracker fault switches it off instead of stopping the game", T.off && looks == 3 && scene.ran == T::CHECK_EVERY * 5)
+

@@ -1,0 +1,204 @@
+# Draft tracker: sends the player's party, boxes and trainer card to the draft bot (macbrack/poke-drafter, `/caught`)
+# whenever they change, as JSON through a Discord webhook (the contract: poke-drafter docs/game-sync-spec.md).
+#
+# Off unless the game folder (next to the .exe) has a link file the bot's `/gamelink` hands out
+# (`draft_link*.json`: {"webhook": "...", "trainer": "...", "code": "..."}). The webhook URL is a secret, so it
+# only ever lives in that file, never in this repo. A link belongs to one playthrough: the first save loaded after
+# a new link file arrives claims it by its trainer ID (fixed at new game, shared by every save of that run), noted
+# in `draft_claims.txt`; any other save in the folder sends nothing. Several link files can sit side by side (two
+# players, or one in two drafts), each claimed by its own save. A new /gamelink has a new code, so it's free to
+# be claimed again.
+#
+# What the game holds comes from its adapter (DraftGame, one per game): the party and boxes, the badges and the
+# trainer card as the game draws it, for the bot's Trainer info and its badge level cap.
+#
+# On the overworld (Scene_Map#update) it looks every couple of seconds. Once a change has held still for one more
+# look, it posts the whole lot on a background thread, so the game never waits on the network. Money, Pokedex and
+# play time change all the time, so they ride along without starting a post. A failed post (offline, Discord down)
+# is retried a minute later with whatever the boxes hold then, so nothing is lost and no backlog builds up. Skipped
+# while the player is playing as another character (DraftGame.other_character?).
+module DraftTracker
+  LINK_FILES = 'draft_link*.json'   # the bot names them draft_link-<trainer>.json; older ones draft_link.json
+  CLAIMS_FILE = 'draft_claims.txt'  # one "<code> <trainer ID>" line per claimed link
+  CHECK_EVERY = 120          # map frames between looks (about 3 s at 40 fps)
+  MIN_GAP = 15               # seconds between posts
+  RETRY_AFTER = 60           # seconds after a failed post
+  MAX_SPRITE = 100_000       # bytes; a trainer sprite is a few KB, anything far bigger isn't sent
+  PNG = "\x89PNG".b
+
+  @frames = 0
+  @sent = nil                # fingerprint of the last post Discord accepted
+  @pending = nil             # fingerprint seen on the last look, waiting to hold still
+  @last_post = 0
+  @thread = nil
+  @link = nil
+
+  class << self
+    attr_accessor :sent, :pending, :last_post, :thread, :off
+
+    # Called once per map frame: only counts, unless it's time to look.
+    def tick
+      return if @off
+      @frames += 1
+      return if @frames < CHECK_EVERY
+      @frames = 0
+      look
+    rescue StandardError => e
+      # a tracker fault must never stop the game: switch off for this session (so it never raises twice)
+      @off = true
+      echoln("Draft tracker switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+    end
+
+    def look(now = Time.now.to_i)
+      return if busy? || now - @last_post < MIN_GAP
+      return if DraftGame.other_character?
+      link = self.link
+      return if link.nil?
+      mons = collect
+      return if mons.nil?
+      fp = mons.hash
+      return if fp == @sent
+      if fp != @pending      # changed since the last look: wait for it to hold still
+        @pending = fp
+        return
+      end
+      post(link, mons, fp, now)
+    end
+
+    def busy?
+      !@thread.nil? && @thread.alive?
+    end
+
+    # The link of the playthrough that's loaded, nil when it has none. Looked up again whenever the save, the link
+    # files or the claims change: a new /gamelink file or webhook takes effect without a restart, and everything is
+    # sent again with the new code.
+    def link
+      id = DraftGame.player_id
+      files = Dir.glob(LINK_FILES).sort
+      stamp = [id, files.map { |f| [f, mtime(f)] }, mtime(CLAIMS_FILE)]
+      return @link if stamp == @link_stamp
+      @link_stamp = stamp
+      found = id.nil? ? nil : claim(id, current(files.map { |f| read_link(f) }.compact))
+      @sent = nil unless found == @link
+      @link = found
+    end
+
+    # The newest link file of each trainer in each draft: a new /gamelink makes the older ones dead, whatever their
+    # names (the bot's older draft_link.json, which has no "draft", or a browser's "draft_link-aby (1).json").
+    def current(links)
+      links.group_by { |l| [l['trainer'], l['draft'] || 'live'] }.values.map { |same| same.max_by { |l| l['mtime'] } }
+    end
+
+    # This playthrough's link: the one it claimed, else the newest link file no save has claimed (claimed now).
+    # Claims of links whose files are gone are dropped.
+    def claim(id, links)
+      claims = read_claims.select { |code, _| links.any? { |l| l['code'] == code } }
+      mine = links.find { |l| claims[l['code']] == id }
+      return mine if mine
+      mine = links.reject { |l| claims.key?(l['code']) }.max_by { |l| l['mtime'] }
+      return nil if mine.nil?
+      claims[mine['code']] = id
+      write_claims(claims)
+      mine
+    end
+
+    def read_link(file)
+      fields = {}
+      File.read(file).scan(/"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)"/) { |k, v| fields[k] = v.gsub(/\\(.)/, '\1') }
+      return nil unless fields['webhook'].to_s.start_with?('https://') && fields['code'].to_s.match?(/\A\S+\z/)
+      fields.merge('mtime' => mtime(file))
+    rescue StandardError
+      nil   # removed between the listing and the read, or not text (a broken download): skipped, never a fault
+    end
+
+    def read_claims
+      return {} unless File.exist?(CLAIMS_FILE)
+      File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length == 2 && l[1].match?(/\A\d+\z/) }
+          .to_h { |code, id| [code, id.to_i] }
+    rescue StandardError
+      {}   # unreadable: claims start again, and the next save loaded claims afresh
+    end
+
+    def write_claims(claims)
+      File.write("#{CLAIMS_FILE}.tmp", claims.map { |code, id| "#{code} #{id}\n" }.join)
+      File.rename("#{CLAIMS_FILE}.tmp", CLAIMS_FILE)
+    rescue SystemCallError
+      nil   # a read-only folder: the claim holds for this session
+    end
+
+    def mtime(file)
+      File.exist?(file) ? File.mtime(file) : nil
+    rescue StandardError
+      nil
+    end
+
+    # [party, boxes, badges, sprite file]: each Pokemon as [dex number, species, form, level], eggs left out; the
+    # indexes of the badges earned; the player's trainer sprite (it changes with the outfit).
+    def collect
+      return nil unless DraftGame.ready?
+      entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) } }
+      [entries.(DraftGame.party), entries.(DraftGame.boxed), DraftGame.badges, DraftGame.sprite_file]
+    end
+
+    # The sprite as base64, read once per file; only a PNG (the bot takes no other kind, and a card it refuses
+    # would cost the whole post).
+    def sprite_data(file)
+      return nil if file.nil? || !File.file?(file) || File.size(file) > MAX_SPRITE
+      unless @sprite && @sprite[0] == file
+        data = File.binread(file)
+        @sprite = [file, data.start_with?(PNG) ? [data].pack('m0') : nil]
+      end
+      @sprite[1]
+    end
+
+    # The whole trainer card, read when posting: the game's numbers, the badges and the sprite.
+    def card(mons)
+      DraftGame.card.merge('badges' => mons[2], 'sprite' => sprite_data(mons[3])).compact
+    end
+
+    def payload(link, mons)
+      party, boxes = mons
+      str = DraftHTTP.method(:json_str)
+      mon = ->(m) { "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}}" }
+      card = card(mons).map do |k, v|
+        "#{str.(k)}:#{v.is_a?(Array) ? "[#{v.join(',')}]" : v.is_a?(String) ? str.(v) : v.to_i}"
+      end
+      "{\"v\":1,\"code\":#{str.(link['code'])},\"name\":#{str.(DraftGame.trainer_name)}," \
+        "\"badges\":#{DraftGame.badge_count.to_i},\"party\":[#{party.map(&mon).join(',')}]," \
+        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}}}"
+    end
+
+    # The file and its name: gzipped when the engine has Zlib and the client sends binary, plain JSON otherwise
+    # (the bot takes both).
+    def file_for(json)
+      if DraftHTTP.binary? && defined?(Zlib) && Zlib.respond_to?(:gzip)
+        return [Zlib.gzip(json), 'pc.json.gz', 'application/gzip']
+      end
+      [json, 'pc.json', 'application/json']
+    end
+
+    def post(link, mons, fp, now)
+      @last_post = now
+      body, name, type = file_for(payload(link, mons))
+      note = "#{link['trainer']}: #{mons[0].length} in the party, #{mons[1].length} in the boxes"
+      @thread = Thread.new do
+        if DraftHTTP.post_file(link['webhook'], note, body, name, type)
+          @sent = fp
+        else
+          @last_post = now + RETRY_AFTER - MIN_GAP   # the next try waits a minute
+        end
+      end
+    end
+  end
+
+  module SceneHook
+    def update
+      super
+      DraftTracker.tick
+    end
+  end
+end
+
+class Scene_Map
+  prepend DraftTracker::SceneHook
+end

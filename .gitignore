@@ -1,0 +1,5 @@
+/dist/
+# a link file holds the bot's webhook URL: never commit one
+draft_link*.json
+draft_claims.txt
+draft_roster.txt
