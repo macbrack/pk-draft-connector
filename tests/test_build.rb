@@ -6,7 +6,7 @@ root = File.expand_path('..', __dir__)
 script = File.read(REJUV_SCRIPT, encoding: 'utf-8')
 spec = GAMES['rejuvenation']
 check("Rejuvenation's script is built where the game loads mods, after every other mod",
-      spec[:script] == 'patch/Mods/zzz_draft_connector.rb' && File.file?(REJUV_SCRIPT))
+      spec[:script] == 'patch/Mods/zzzz_draft_connector.rb' && File.file?(REJUV_SCRIPT))
 check("it holds each source once, in the listed order",
       spec[:sources].map { |s| script.index("# ---- #{s} ----\n") }.then { |at| at.all? && at == at.sort })
 check("its header names the version and says where to edit", script.start_with?("# Pokemon Draft Connector test ") &&

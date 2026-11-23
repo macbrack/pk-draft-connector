@@ -35,7 +35,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
    with older installs: never rename them.
 4. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
    plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
-5. The built script loads last in Rejuvenation (`zzz_`) so no other mod can alias over its hooks.
+5. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
 
 ## Commands
 Tests `ruby tests/run.rb`; lint `ruby tools/lint.rb`; build `ruby tools/build.rb`; release: README, "Developing".

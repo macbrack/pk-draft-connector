@@ -16,9 +16,9 @@ GAMES = {
     title: 'Pokemon Rejuvenation',
     sources: %w[games/rejuvenation/game.rb core/http.rb core/tracker.rb core/roster.rb
                 games/rejuvenation/battle.rb games/rejuvenation/marks.rb],
-    # Rejuvenation loads patch/Mods/*.rb in name order; zzz_ puts it after any other mod (the Aura pack's included),
-    # so no mod loaded later can alias over its hooks.
-    script: 'patch/Mods/zzz_draft_connector.rb',
+    # Rejuvenation loads patch/Mods/*.rb in name order; zzzz_ sorts after every other mod (the Aura pack's zzz_ and
+    # zzz_zzz_ files included), so no mod loaded later can alias over its hooks.
+    script: 'patch/Mods/zzzz_draft_connector.rb',
     assets: { 'games/rejuvenation/Graphics' => 'patch/Graphics' }
   }
 }.freeze

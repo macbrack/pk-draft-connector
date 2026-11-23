@@ -16,15 +16,16 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 
 | Game | Status | Install |
 |---|---|---|
-| Pokemon Rejuvenation | Everything above | Unzip `draft-connector-rejuvenation.zip` into the game folder (next to `Game.exe`). It adds `patch/Mods/zzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Rejuvenation | Everything above | Unzip `draft-connector-rejuvenation.zip` into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
 | Pokemon Tectonic | Planned | |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 
 Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. The first save
 loaded after that claims the link; other saves in the folder send nothing. A new `/gamelink` replaces the old file.
 
-**Updating** is unzipping the new release over the old one. **With the Aura pack** (version 1.7.0 and later) install
-both; older Aura versions have their own copy of the draft code, so update Aura first.
+**Updating** is unzipping the new release over the old one. **With the Aura pack** (releases after 1.6.0) install
+both, the pack first; Aura 1.6.0 and older have their own copy of the draft code, so update Aura first. Updating
+Aura sets the old `patch` folder aside, so unzip the connector again after it.
 
 ## Developing
 
