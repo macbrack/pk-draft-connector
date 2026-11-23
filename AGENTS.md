@@ -20,7 +20,9 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
   game defines the same methods; core calls nothing else game-specific.
-- `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks.
+- `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks. Rejuvenation blocks with the engine's
+  battle-only `unusable` flag; Tectonic has none, so a battle-only mark makes `Pokemon#able?` false.
+- `assets/`: pictures every game uses (the check badge); a game's own go in `games/<game>/Graphics`.
 - `tools/build.rb`, `GAMES`: each game's sources in load order, where its script and assets go. A new source file
   must be listed there (`tests/test_build.rb` fails otherwise).
 
@@ -33,7 +35,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 3. **The contract is poke-drafter's `docs/game-sync-spec.md`**: link files, payload v1, the roster bitset. File names
    (`draft_link*.json`, `draft_claims.txt`, `draft_roster.txt`) and the save field `draft_checks_hidden` are shared
    with older installs: never rename them.
-4. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
+4. Tectonic numbers its Pokemon its own way: send `GameData::Species.get(species).id_number` (never a form's), the
+   key and the game's form; the bot maps them and writes the roster in those numbers. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
    plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
 5. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
 
