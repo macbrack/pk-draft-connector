@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.1.0 - 2026-11-23
+Unzip `draft-connector-tectonic.zip` into Tectonic's folder (next to `Game.exe`), then start once with `Debug Game.bat`.
+
+- Pokemon Tectonic: box and trainer card sync, battle blocking of undrafted Pokemon and draft marks. Turn the gold checks off in Options, User Interface Options, Draft Checks. Cable Club link battles block nothing.
+
 ## 1.0.0 - 2026-11-23
 Unzip `draft-connector-rejuvenation.zip` into Rejuvenation's folder (next to `Game.exe`).
 

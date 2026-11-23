@@ -1,0 +1,89 @@
+# Pokemon Tectonic (Essentials v19.1 on mkxp-z, Ruby 3.1): what the connector reads from the game. Every name here is
+# the game's own (the Chasm plugins in Data/PluginScripts.rxdata: Trainer.rb, Player.rb, PokemonStorage.rb,
+# TrainerCard.rb).
+#
+# Tectonic numbers its Pokemon its own way: pokemon.txt's order, with regional forms as species of their own
+# (A. Rattata is ARATTATA). The connector sends those numbers, keys and form numbers as they are; the bot reads them
+# through its table of the game's numbers and writes the roster in them (poke-drafter docs/game-sync-spec.md,
+# "Species and form numbers").
+module DraftGame
+  class << self
+    def ready?
+      !$Trainer.nil? && !$PokemonStorage.nil?
+    end
+
+    # Tectonic has no character switch: the player is always themselves.
+    def other_character?
+      false
+    end
+
+    def player_id
+      $Trainer && $Trainer.respond_to?(:id) ? $Trainer.id : nil
+    end
+
+    def trainer_name
+      $Trainer.name
+    end
+
+    def badge_count
+      $Trainer.badge_count
+    end
+
+    def party
+      $Trainer.party.compact
+    end
+
+    # Every box but the donation boxes, where the player puts Pokemon they give away.
+    def boxed
+      $PokemonStorage.boxes.reject { |box| box.respond_to?(:isDonationBox?) && box.isDonationBox? }
+                      .flat_map { |box| box.pokemon.compact }
+    end
+
+    def egg?(pkmn)
+      pkmn.egg?
+    end
+
+    # [the game's number for the species, its key, its form, level]. The number is the base species' id_number: a
+    # form has one of its own, numbered after every species, which the roster never uses.
+    def entry(pkmn)
+      [species_number(pkmn.species), pkmn.species.to_s, pkmn.form.to_i, pkmn.level]
+    end
+
+    # The roster's bit for a species (a symbol such as :RATTATA), nil for one the game doesn't have.
+    def species_number(species)
+      data = GameData::Species.try_get(species)
+      data ? data.id_number : nil
+    end
+
+    def badges
+      got = $Trainer.respond_to?(:badges) ? $Trainer.badges : nil
+      got ? got.each_index.select { |i| got[i] } : []
+    end
+
+    # The file the trainer card draws the player with, nil when there's none.
+    def sprite_file
+      return nil unless defined?(GameData::TrainerType) && $Trainer.respond_to?(:trainer_type)
+      file = GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)
+      file && respond_to?(:pbResolveBitmap, true) ? pbResolveBitmap(file) : nil
+    end
+
+    # The rest of the trainer card (TrainerCard.rb), read when posting. Tectonic has one set of badge pictures.
+    def card
+      t = $Trainer
+      dex = t.respond_to?(:pokedex) ? t.pokedex : nil
+      out = {}
+      out['id'] = t.public_ID.to_i if t.respond_to?(:public_ID)
+      out['money'] = t.money.to_i if t.respond_to?(:money)
+      out['owned'] = dex.owned_count.to_i if dex.respond_to?(:owned_count)
+      out['seen'] = dex.seen_count.to_i if dex.respond_to?(:seen_count)
+      out['time'] = play_time
+      out
+    end
+
+    # Seconds played, as the trainer card counts them.
+    def play_time
+      return nil unless defined?(Graphics) && Graphics.respond_to?(:frame_count) && Graphics.respond_to?(:frame_rate)
+      Graphics.frame_count / Graphics.frame_rate
+    end
+  end
+end

@@ -19,7 +19,17 @@ GAMES = {
     # Rejuvenation loads patch/Mods/*.rb in name order; zzzz_ sorts after every other mod (the Aura pack's zzz_ and
     # zzz_zzz_ files included), so no mod loaded later can alias over its hooks.
     script: 'patch/Mods/zzzz_draft_connector.rb',
-    assets: { 'games/rejuvenation/Graphics' => 'patch/Graphics' }
+    assets: { 'assets/Graphics' => 'patch/Graphics', 'games/rejuvenation/Graphics' => 'patch/Graphics' }
+  },
+  'tectonic' => {
+    title: 'Pokemon Tectonic',
+    sources: %w[games/tectonic/game.rb core/http.rb core/tracker.rb core/roster.rb
+                games/tectonic/battle.rb games/tectonic/marks.rb],
+    # Tectonic's mod system: a folder in Plugins/ with a meta.txt, compiled into Data/PluginScripts.rxdata when the
+    # game starts in Debug mode. Requiring Chasm Modding Base loads it after every plugin of the game itself.
+    script: 'Plugins/Draft Connector/Draft Connector.rb',
+    meta: 'Plugins/Draft Connector/meta.txt',
+    assets: { 'assets/Graphics' => 'Graphics' }
   }
 }.freeze
 
@@ -40,12 +50,19 @@ def script_for(game, spec, version)
     "# tools/build.rb; edit the sources there, never this file.\n\n#{parts.join("\n")}"
 end
 
+# Tectonic's plugin description (Essentials' PluginManager reads Name, Version, Requires, Credits).
+def meta_for(version)
+  "Name      = Draft Connector\nVersion   = #{version}\nRequires  = Chasm Modding Base\n" \
+    "Credits   = macbrack/pokemon-draft-connector\n"
+end
+
 def build(game, spec, out, version)
   dir = File.join(out, game)
   FileUtils.rm_rf(dir)
   script = File.join(dir, spec[:script])
   FileUtils.mkdir_p(File.dirname(script))
   File.write(script, script_for(game, spec, version))
+  File.write(File.join(dir, spec[:meta]), meta_for(version)) if spec[:meta]
   spec[:assets].each do |from, to|
     FileUtils.mkdir_p(File.join(dir, to))
     FileUtils.cp_r(File.join(ROOT, from, '.'), File.join(dir, to))

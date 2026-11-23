@@ -7,8 +7,8 @@ Aura pack ([macbrack/rejuvenation-plus](https://github.com/macbrack/rejuvenation
 | Feature | What the player sees |
 |---|---|
 | Box sync | The party, PC boxes and trainer card (badges, ID, money, Pokedex, play time, sprite) reach the bot's `/caught` and Trainer info whenever they change, a few seconds after the change settles. Offline play is fine; it catches up later. |
-| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. |
-| Draft marks | A gold check on drafted Pokemon in the PC and summary, which the PC box menu's "Hide Draft Checks" turns off per save, and a DRAFTED banner on wild Pokemon the player can catch whose family is drafted. |
+| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. Link battles with a friend's game block nothing. |
+| Draft marks | A gold check on drafted Pokemon in the PC and summary, which can be turned off per save (Rejuvenation: the PC box menu's "Hide Draft Checks"; Tectonic: Options, User Interface Options, "Draft Checks"), and a mark on wild Pokemon the player can catch whose family is drafted (Rejuvenation: a DRAFTED banner; Tectonic: the gold check after the level). |
 
 Nothing happens until the game folder has a link file from the bot, so the mod is safe to keep installed.
 
@@ -17,13 +17,13 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 | Game | Status | Install |
 |---|---|---|
 | Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
-| Pokemon Tectonic | Planned | |
+| Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 
 Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. The first save
 loaded after that claims the link; other saves in the folder send nothing. A new `/gamelink` replaces the old file.
 
-**Updating** is unzipping the new release over the old one. **With the Aura pack** (releases after 1.6.0) install
+**Updating** is unzipping the new release over the old one (in Tectonic, then starting once with `Debug Game.bat` again). **With the Aura pack** (releases after 1.6.0) install
 both, the pack first; Aura 1.6.0 and older have their own copy of the draft code, so update Aura first. Updating
 Aura sets the old `patch` folder aside, so unzip the connector again after it.
 
@@ -31,7 +31,7 @@ Aura sets the old `patch` folder aside, so unzip the connector again after it.
 
 The sync code is written once and shared: `core/` holds what every Essentials game uses (link files and claims, the
 payload, the webhook client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
-and its marks. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
+and its marks. `assets/` holds the pictures every game uses. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
 `docs/game-sync-spec.md`.
 
 - Tests: `ruby tests/run.rb` (each file alone: `ruby tests/test_<name>.rb`)
