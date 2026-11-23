@@ -16,7 +16,7 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 
 | Game | Status | Install |
 |---|---|---|
-| Pokemon Rejuvenation | Everything above | Unzip `draft-connector-rejuvenation.zip` into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
 | Pokemon Tectonic | Planned | |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 

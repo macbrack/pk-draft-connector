@@ -1,6 +1,7 @@
 # The webhook client (core/http.rb): a multipart POST and a GET, through Net::HTTP (Rejuvenation) or mkxp-z's
 # HTTPLite (Tectonic). A failure is false or nil, never a raise, and HTTPLite is only ever given text.
 require_relative 'support/rejuvenation'
+require 'net/http'
 require 'json'
 require 'zlib'
 
@@ -9,6 +10,13 @@ URL = 'https://discord.com/api/webhooks/1/x'
 
 H.remove_instance_variable(:@client) if H.instance_variable_defined?(:@client)
 check("an engine with Ruby's net/http on its load path uses Net::HTTP", H.client == :net_http)
+saved = $LOAD_PATH.dup
+$LOAD_PATH.replace(['/nowhere'])
+H.remove_instance_variable(:@client)
+require_path_free = H.client
+$LOAD_PATH.replace(saved)
+H.remove_instance_variable(:@client)
+check("and so does one where it's already loaded, whatever its load path", require_path_free == :net_http)
 
 require 'net/http'
 sent = nil

@@ -2,8 +2,8 @@
 #
 # Two engines, two clients. Rejuvenation ships Ruby's standard library next to the .exe, so it uses Net::HTTP with
 # the game's cacert.pem. Tectonic's mkxp-z has no standard library but has HTTPLite built in (with its own TLS). The
-# client is picked once per session by looking for net/http on the load path, which never raises (MacLeod keeps
-# $DEBUG on, where every exception is costly).
+# client is picked once per session: Net::HTTP when it's loaded or on the load path, a check that never raises
+# (MacLeod keeps $DEBUG on, where every exception is costly).
 #
 # Every call runs on a background thread, never on the game's: callers start the thread. Neither call raises: a
 # failure (offline, Discord down, a refused request) is false or nil, and the caller tries again later. Caught
@@ -18,7 +18,7 @@ module DraftHTTP
     # :net_http, :httplite, or nil when the engine has neither (then nothing is ever sent).
     def client
       return @client if defined?(@client)
-      @client = if $LOAD_PATH.any? { |dir| File.file?(File.join(dir.to_s, 'net', 'http.rb')) }
+      @client = if defined?(Net::HTTP) || $LOAD_PATH.any? { |dir| File.file?(File.join(dir.to_s, 'net', 'http.rb')) }
                   :net_http
                 elsif defined?(HTTPLite)
                   :httplite
