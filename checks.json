@@ -1,0 +1,4 @@
+{
+  "full": ["ruby tools/lint.rb", "ruby tests/run.rb"],
+  "skip": ["*.md", ".gitignore"]
+}

@@ -34,6 +34,9 @@ payload, the webhook client, the roster), and `games/<game>/` holds that game's 
 and its marks. `assets/` holds the pictures every game uses. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
 `docs/game-sync-spec.md`.
 
+- Check: `python3 scripts/scoped_check.py` (`--full` for everything; `python` on Windows) runs lint and tests for what
+  the branch changed. Turn the pre-push hook on once per clone: `git config core.hooksPath .githooks`. CI runs the same
+  script on ready PRs.
 - Tests: `ruby tests/run.rb` (each file alone: `ruby tests/test_<name>.rb`)
 - Lint: `ruby tools/lint.rb`
 - Build: `ruby tools/build.rb` writes `dist/<game>/`, laid out like the game folder.
