@@ -1,21 +1,25 @@
 name: ci
+# The PR gate: runs on ready PRs only, through the same scoped check as the local pre-push hook
+# (scripts/scoped_check.py + checks.json). Not run on main pushes; release.yml runs the full suite when releasing.
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   test:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04  # LTS pin: runner changes come through a reviewed PR, not a silent ubuntu-latest move
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
           ruby-version: '3.1' # Rejuvenation and Tectonic both run Ruby 3.1 (mkxp-z)
-      - run: ruby tools/lint.rb
-      - run: ruby tests/run.rb
+      - run: python3 scripts/scoped_check.py ${{ github.event_name == 'workflow_dispatch' && '--full' || '--base HEAD^1' }}

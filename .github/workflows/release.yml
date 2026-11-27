@@ -26,14 +26,29 @@ jobs:
           tag="v${INPUT_VERSION#v}"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "not a version tag: $tag"; exit 1; }
           echo "TAG=$tag" >> "$GITHUB_ENV"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - name: Stop when this version is already released
+        id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG is already released; nothing to do"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.released.outputs.done != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.released.outputs.done != 'true'
+        uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
           ruby-version: '3.1'
-      - run: ruby tools/lint.rb
-      - run: ruby tests/run.rb
-      - run: ruby tools/build.rb "$TAG" --zip
+      - if: steps.released.outputs.done != 'true'
+        run: ruby tools/lint.rb
+      - if: steps.released.outputs.done != 'true'
+        run: ruby tests/run.rb
+      - if: steps.released.outputs.done != 'true'
+        run: ruby tools/build.rb "$TAG" --zip
       - name: Publish the release
+        if: steps.released.outputs.done != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -43,4 +43,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 6. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
 
 ## Commands
-Tests `ruby tests/run.rb`; lint `ruby tools/lint.rb`; build `ruby tools/build.rb`; release: README, "Developing".
+Session start: `git config core.hooksPath .githooks` (the pre-push hook runs the check). The check is
+`python3 scripts/scoped_check.py` (`python` on Windows; `--full` for everything), which reads `checks.json`; CI runs the
+same script on ready PRs. Open PRs as drafts and mark them ready once the local check passes. Never skip a check to save
+minutes: run it locally. Pieces: tests `ruby tests/run.rb`; lint `ruby tools/lint.rb`; build `ruby tools/build.rb`;
+release: README, "Developing".
