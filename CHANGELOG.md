@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1 - 2026-11-28
+- Release notes now say how to install or update each game's zip.
+
 ## 1.1.0 - 2026-11-23
 Unzip `draft-connector-tectonic.zip` into Tectonic's folder (next to `Game.exe`), then start once with `Debug Game.bat`.
 
