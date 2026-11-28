@@ -22,6 +22,7 @@ A failure to find the base also runs full, so a scoped run never checks less tha
 Patterns use / and match the whole path from the repo root: * stays inside one folder, ** spans
 folders, ? is one character. A pattern with no / matches the file name in any folder (*.md).
 Commands run through the shell from the repo root (cmd.exe on Windows), so keep them portable.
+When the base is known, commands see it as $SCOPED_CHECK_BASE (release.py check reads it).
 {python} in a command is replaced with the Python running this script, since the name differs by
 machine (python3 on Linux and macOS, python or py on Windows).
 
@@ -132,20 +133,29 @@ def load_config(path):
 
 
 def default_base(root):
-    """The merge base of HEAD and the default branch, or None."""
+    """The newest merge base of HEAD and the default branch (remote or local copy), or None.
+
+    A clone can hold a stale origin/master next to a current master (or the reverse); the newest
+    merge base is where the branch last met the default branch, so older ones would count commits
+    the default branch made (its own version bumps among them) as the branch's.
+    """
     candidates = []
     head = git(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
     if head:
         candidates.append(head.strip())
     candidates += ["refs/remotes/origin/main", "refs/remotes/origin/master",
                    "refs/heads/main", "refs/heads/master"]
+    bases = []
     for ref in candidates:
         if git(root, "rev-parse", "--verify", "--quiet", ref) is None:
             continue
         base = git(root, "merge-base", "HEAD", ref)
-        if base:
-            return base.strip()
-    return None
+        if base and base.strip() not in bases:
+            bases.append(base.strip())
+    for b in bases:
+        if all(git(root, "merge-base", "--is-ancestor", other, b) is not None for other in bases):
+            return b
+    return bases[0] if bases else None
 
 
 def changed_files(root, base, worktree=False):
@@ -224,8 +234,10 @@ def expand(cmd):
     return cmd.replace("{python}", f'"{exe}"' if " " in exe else exe)
 
 
-def run(root, commands):
+def run(root, commands, base=None):
     env = clean_env()
+    if base:
+        env["SCOPED_CHECK_BASE"] = base  # so a command can check the same diff (release.py check)
     failed = []
     for cmd in map(expand, commands):
         print(f"\n$ {cmd}", flush=True)
@@ -265,15 +277,15 @@ def main(argv=None):
         if (git(root, "status", "--porcelain", "--untracked-files=no") or "").strip():
             print("scoped check: note, uncommitted changes are in the tree being tested")
 
+    base = args.base
+    if base:
+        resolved = git(root, "rev-parse", "--verify", "--quiet", base + "^{commit}")
+        base = resolved.strip() if resolved else None
+    else:
+        base = default_base(root)
     if args.full:
         kind, commands, reason = "full", cfg["full"], "--full"
     else:
-        base = args.base
-        if base:
-            resolved = git(root, "rev-parse", "--verify", "--quiet", base + "^{commit}")
-            base = resolved.strip() if resolved else None
-        else:
-            base = default_base(root)
         files = changed_files(root, base, args.worktree) if base else None
         kind, commands, reason = plan(cfg, files)
 
@@ -282,7 +294,7 @@ def main(argv=None):
         print(f"  {expand(cmd)}")
     if args.plan or not commands:
         return 0
-    failed = run(root, commands)
+    failed = run(root, commands, base)
     if failed:
         print(f"\nscoped check: {len(failed)} of {len(commands)} failed: " + "; ".join(failed))
         if args.pre_push:

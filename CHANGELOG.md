@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## 1.1.0 - 2026-11-23
 Unzip `draft-connector-tectonic.zip` into Tectonic's folder (next to `Game.exe`), then start once with `Debug Game.bat`.
 
