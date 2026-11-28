@@ -1,13 +1,15 @@
 name: release
-# Publishes a GitHub Release with one zip per game (draft-connector-<game>.zip), each unzipped straight into that
-# game's folder. Run it from the Actions tab (or the API) on main with a version like 1.0.0; it creates the v1.0.0 tag
-# on that commit. The version needs its own "## 1.0.0" section in CHANGELOG.md; that becomes the notes.
+# The release picks the version: PRs add changes/ fragments, never a version. When a merge brings fragments to main
+# (or on "Run workflow", the release-now path), scripts/release.py turns every waiting fragment into one version:
+# it writes version.json and the CHANGELOG section, deletes the fragments, runs lint and the full tests, commits
+# "release: ...", tags vX.Y.Z and pushes both. The same job then publishes the GitHub Release with one zip per game
+# (draft-connector-<game>.zip). With no fragments it publishes nothing. Pushes made with GITHUB_TOKEN start no
+# workflow, so the release commit doesn't re-trigger this one, and publishing happens here rather than on the tag.
 on:
+  push:
+    branches: [main]
+    paths: ['changes/**']
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to release, for example 1.0.0 (needs a "## 1.0.0" CHANGELOG section)'
-        required: true
 concurrency:
   group: release
   cancel-in-progress: false
@@ -18,40 +20,40 @@ jobs:
     runs-on: ubuntu-24.04  # LTS pin: runner changes come through a reviewed PR, not a silent ubuntu-latest move
     timeout-minutes: 10
     steps:
-      - name: Work out the tag
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "run it on main, not $GITHUB_REF"; exit 1; }
-          tag="v${INPUT_VERSION#v}"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "not a version tag: $tag"; exit 1; }
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-      - name: Stop when this version is already released
-        id: released
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$TAG is already released; nothing to do"
-            echo "done=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.released.outputs.done != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: steps.released.outputs.done != 'true'
-        uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
           ruby-version: '3.1'
-      - if: steps.released.outputs.done != 'true'
-        run: ruby tools/lint.rb
-      - if: steps.released.outputs.done != 'true'
-        run: ruby tests/run.rb
-      - if: steps.released.outputs.done != 'true'
-        run: ruby tools/build.rb "$TAG" --zip
-      - name: Publish the release
-        if: steps.released.outputs.done != 'true'
+      - name: Pick the version, check and push the release commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 scripts/release.py publish --branch main --check "ruby tools/lint.rb && ruby tests/run.rb"
+      - name: Find a tag with no GitHub Release yet
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--target "$GITHUB_SHA")
-          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
-          gh release create "$TAG" dist/*.zip --title "Pokemon Draft Connector $TAG" --notes-file dist/notes.md "${flags[@]}"
+          # version.json on main is the newest release; a run whose publish failed after the push is finished here
+          tag="v$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already published; nothing to do"
+          else
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the zips
+        if: steps.tag.outputs.tag
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          git checkout --quiet "$TAG"
+          ruby tools/build.rb --zip
+      - name: Publish the release
+        if: steps.tag.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: gh release create "$TAG" dist/*.zip --verify-tag --title "Pokemon Draft Connector $TAG" --notes-file dist/notes.md

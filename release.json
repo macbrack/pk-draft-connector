@@ -1,0 +1,13 @@
+{
+  "packages": [
+    {
+      "name": "Pokemon Draft Connector",
+      "changes": "changes",
+      "changelog": "CHANGELOG.md",
+      "heading": "## {version} - {date}",
+      "versions": [{"file": "version.json", "key": "version"}],
+      "shipped": ["core/**", "games/**", "assets/**", "tools/build.rb", "version.json"],
+      "tag": "v{version}"
+    }
+  ]
+}

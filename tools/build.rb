@@ -2,10 +2,13 @@
 # update replaces it whole and a renamed or removed source file can never linger in a player's game.
 #
 #   ruby tools/build.rb                     # dist/<game>/ for every game
-#   ruby tools/build.rb 1.0.0 --zip         # the same, stamped with the version, plus dist/<game>.zip and dist/notes.md
+#   ruby tools/build.rb --zip               # the same, stamped with version.json's version, plus dist/<game>.zip and
+#                                           # dist/notes.md (that version's CHANGELOG section and how to install)
 #
-# Options: --out DIR (default dist). The zips hold exactly what a player unzips into the game's folder.
+# Options: --out DIR (default dist). The zips hold exactly what a player unzips into the game's folder. The release
+# workflow writes version.json and the CHANGELOG section (scripts/release.py), then runs the --zip build.
 require 'fileutils'
+require 'json'
 
 ROOT = File.expand_path('..', __dir__)
 
@@ -19,7 +22,8 @@ GAMES = {
     # Rejuvenation loads patch/Mods/*.rb in name order; zzzz_ sorts after every other mod (the Aura pack's zzz_ and
     # zzz_zzz_ files included), so no mod loaded later can alias over its hooks.
     script: 'patch/Mods/zzzz_draft_connector.rb',
-    assets: { 'assets/Graphics' => 'patch/Graphics', 'games/rejuvenation/Graphics' => 'patch/Graphics' }
+    assets: { 'assets/Graphics' => 'patch/Graphics', 'games/rejuvenation/Graphics' => 'patch/Graphics' },
+    install: 'unzip it into the game folder (next to `Game.exe`).'
   },
   'tectonic' => {
     title: 'Pokemon Tectonic',
@@ -29,7 +33,8 @@ GAMES = {
     # game starts in Debug mode. Requiring Chasm Modding Base loads it after every plugin of the game itself.
     script: 'Plugins/Draft Connector/Draft Connector.rb',
     meta: 'Plugins/Draft Connector/meta.txt',
-    assets: { 'assets/Graphics' => 'Graphics' }
+    assets: { 'assets/Graphics' => 'Graphics' },
+    install: 'unzip it into the game folder (next to `Game.exe`), then start the game once with `Debug Game.bat`.'
   }
 }.freeze
 
@@ -70,28 +75,34 @@ def build(game, spec, out, version)
   dir
 end
 
+def release_version
+  JSON.parse(File.read(File.join(ROOT, 'version.json'), encoding: 'utf-8')).fetch('version')
+rescue Errno::ENOENT, JSON::ParserError, KeyError => e
+  abort_with("version.json: #{e.message}")
+end
+
+# The release notes: the version's CHANGELOG section, then how to install each game's zip.
 def notes_for(version)
   lines = File.readlines(File.join(ROOT, 'CHANGELOG.md'), chomp: true)
   start = lines.index { |l| l.match?(/\A##\s+v?#{Regexp.escape(version)}(\s|\z)/) }
-  abort_with("CHANGELOG.md has no '## #{version}' section; add one before releasing") unless start
+  abort_with("CHANGELOG.md has no '## #{version}' section; the release writes it from changes/") unless start
   text = lines[(start + 1)..].take_while { |l| !l.start_with?('## ') }.join("\n").strip
   abort_with("the '## #{version}' section in CHANGELOG.md is empty") if text.empty?
-  text + "\n"
+  install = GAMES.map { |game, spec| "- #{spec[:title]}: download `draft-connector-#{game}.zip` and #{spec[:install]}" }
+  "#{text}\n\n**Install or update**\n#{install.join("\n")}\n"
 end
 
 if $PROGRAM_NAME == __FILE__
   args = ARGV.dup
   out = File.expand_path((i = args.index('--out')) ? args.slice!(i, 2)[1] : File.join(ROOT, 'dist'))
   zip = !args.delete('--zip').nil?
-  version = args.shift.to_s.sub(/\Av/, '')
-  abort_with('zips need a version, for example: ruby tools/build.rb 1.0.0 --zip') if zip && version.empty?
-  if !version.empty? && !version.match?(/\A\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?\z/)
-    abort_with("not a version: #{version}")
-  end
+  abort_with("unknown arguments: #{args.join(' ')} (the version comes from version.json)") unless args.empty?
+  version = zip ? release_version : 'dev'
+  abort_with("version.json: not a version: #{version}") unless version.match?(/\A(\d+\.\d+\.\d+|dev)\z/)
   FileUtils.mkdir_p(out)
   File.write(File.join(out, 'notes.md'), notes_for(version)) if zip
   GAMES.each do |game, spec|
-    dir = build(game, spec, out, version.empty? ? 'dev' : version)
+    dir = build(game, spec, out, version)
     next puts("build: #{dir}") unless zip
     archive = File.join(out, "draft-connector-#{game}.zip")
     FileUtils.rm_f(archive)

@@ -17,3 +17,10 @@ listed = GAMES.values.flat_map { |g| g[:sources] }
 sources = Dir.chdir(root) { Dir['{core,games}/**/*.rb'] }
 check("every source file is in some game's build", (sources - listed).empty?, (sources - listed).inspect)
 check("and every listed one exists", listed.all? { |s| File.file?(File.join(root, s)) })
+check("version.json holds the released version as x.y.z (scripts/release.py writes it)",
+      release_version.match?(/\A\d+\.\d+\.\d+\z/))
+notes = notes_for('1.0.0')
+check("release notes are the version's CHANGELOG section", notes.start_with?('Unzip `draft-connector-rejuvenation.zip`') &&
+      !notes.include?('1.1.0'))
+check("then say how to install every game's zip", GAMES.keys.all? { |g| notes.include?("`draft-connector-#{g}.zip`") } &&
+      notes.include?('Debug Game.bat'))

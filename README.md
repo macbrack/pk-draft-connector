@@ -40,7 +40,9 @@ and its marks. `assets/` holds the pictures every game uses. `tools/build.rb` jo
 - Tests: `ruby tests/run.rb` (each file alone: `ruby tests/test_<name>.rb`)
 - Lint: `ruby tools/lint.rb`
 - Build: `ruby tools/build.rb` writes `dist/<game>/`, laid out like the game folder.
-- Release: add a `## X.Y.Z - date` section to `CHANGELOG.md`, merge, then run the `release` workflow on `main` with
-  that version. It publishes one zip per game.
+- Release: a PR that changes what players get adds a fragment in `changes/` ([changes/README.md](changes/README.md));
+  it never edits a version. When fragments reach `main`, the `release` workflow picks the version, writes
+  `version.json` and the `CHANGELOG.md` section, runs the full check, tags `vX.Y.Z` and publishes one zip per game.
+  "Run workflow" on it releases whatever is waiting.
 
 Agents and contributors: read [AGENTS.md](AGENTS.md) first.
