@@ -17,12 +17,22 @@ ROOT = File.expand_path('..', __dir__)
 GAMES = {
   'rejuvenation' => {
     title: 'Pokemon Rejuvenation',
-    sources: %w[games/rejuvenation/game.rb core/http.rb core/tracker.rb core/roster.rb
-                games/rejuvenation/battle.rb games/rejuvenation/marks.rb],
+    sources: %w[games/rebornverse/game.rb games/rejuvenation/game.rb core/http.rb core/tracker.rb core/roster.rb
+                games/rejuvenation/battle.rb games/rebornverse/marks.rb games/rejuvenation/marks.rb],
     # Rejuvenation loads patch/Mods/*.rb in name order; zzzz_ sorts after every other mod (the Aura pack's zzz_ and
     # zzz_zzz_ files included), so no mod loaded later can alias over its hooks.
     script: 'patch/Mods/zzzz_draft_connector.rb',
-    assets: { 'assets/Graphics' => 'patch/Graphics', 'games/rejuvenation/Graphics' => 'patch/Graphics' },
+    assets: { 'assets/Graphics' => 'patch/Graphics', 'assets/banner/Graphics' => 'patch/Graphics' },
+    install: 'unzip it into the game folder (next to `Game.exe`).'
+  },
+  'reborn' => {
+    title: 'Pokemon Reborn',
+    sources: %w[games/rebornverse/game.rb games/reborn/game.rb core/http.rb core/tracker.rb core/roster.rb
+                games/reborn/battle.rb games/rebornverse/marks.rb games/reborn/marks.rb],
+    # Reborn loads patch/Mods/*.rb in name order once its own scripts are in (ClientData.rb, startup); zzzz_ sorts
+    # after every other mod (the AllGen mod's files included), so no mod loaded later can alias over its hooks.
+    script: 'patch/Mods/zzzz_draft_connector.rb',
+    assets: { 'assets/Graphics' => 'patch/Graphics', 'assets/banner/Graphics' => 'patch/Graphics' },
     install: 'unzip it into the game folder (next to `Game.exe`).'
   },
   'tectonic' => {

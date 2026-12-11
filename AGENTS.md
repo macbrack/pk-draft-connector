@@ -20,9 +20,14 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
   game defines the same methods; core calls nothing else game-specific.
+- `games/rebornverse/`: what Reborn and Rejuvenation share (the same engine): most of `DraftGame`, and in `marks.rb`
+  who gets a mark and the per-save switch. Their own `game.rb` adds only `other_character?`, `player_id` and
+  `badge_art`; their `marks.rb` draws on their screens and defines `catchable?`.
 - `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks. Rejuvenation blocks with the engine's
-  battle-only `unusable` flag; Tectonic has none, so a battle-only mark makes `Pokemon#able?` false.
-- `assets/`: pictures every game uses (the check badge); a game's own go in `games/<game>/Graphics`.
+  battle-only `unusable` flag; Reborn and Tectonic have none, so a battle-long mark does it (Reborn: the battle's own
+  count, first send-out and switch checks; Tectonic: `Pokemon#able?`).
+- `assets/`: pictures every game uses (the check badge); `assets/banner/` the DRAFTED banner of the Rebornverse games'
+  databoxes; a game's own go in `games/<game>/Graphics`.
 - `tools/build.rb`, `GAMES`: each game's sources in load order, where its script and assets go. A new source file
   must be listed there (`tests/test_build.rb` fails otherwise).
 
@@ -32,15 +37,18 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
    catches everything, since an exception that escapes a thread stops the game.
 2. **Only the player's own Pokemon**: never a partner's, never while playing another character, never a lent team.
    With no drafted Pokemon able to fight, the player loses the battle (MacLeod's rules). A link battle against
-   another player's game (Tectonic's Cable Club) blocks nothing: both games must play it out the same.
+   another player's game (Tectonic's Cable Club, Reborn's online battles) blocks nothing: both games must play it out
+   the same.
 3. **The contract is poke-drafter's `docs/game-sync-spec.md`**: link files, payload v1, the roster bitset. File names
    (`draft_link*.json`, `draft_claims.txt`, `draft_roster.txt`) and the save field `draft_checks_hidden` are shared
    with older installs: never rename them.
 4. Tectonic numbers its Pokemon its own way: send `GameData::Species.get(species).id_number` (never a form's), the
    key and the game's form; the bot maps them and writes the roster in those numbers.
-5. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Tectonic: the
+5. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Reborn: `Scripts/`, and
+   `patch/Mods/` where the AllGen mod replaces whole files such as `Battle.rb`; Tectonic: the
    plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
-6. The built script loads last in Rejuvenation (`zzzz_`) so no other mod can alias over its hooks.
+6. The built script loads last in Rejuvenation and Reborn (`patch/Mods/zzzz_`) so no other mod (the Aura pack,
+   Reborn's AllGen) can alias over its hooks.
 
 ## Commands
 Session start: `git config core.hooksPath .githooks` (the pre-push hook runs the check). The check is

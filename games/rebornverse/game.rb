@@ -1,0 +1,68 @@
+# The Rebornverse engine (Reborn's Essentials fork on mkxp-z, Ruby 3.1, shared by Pokemon Reborn and Rejuvenation):
+# what the connector reads from the game. Every name here is the engine's own (Scripts/Pokemon.rb,
+# Battle_Trainer.rb, Storage.rb, TrainerCard.rb, Utilities.rb), the same in both games. Each game's own game.rb adds
+# what differs: whether the player is playing as someone else (other_character?), their trainer ID meanwhile
+# (player_id) and which badge pictures the card draws (badge_art).
+module DraftGame
+  class << self
+    def ready?
+      !$Trainer.nil? && !$PokemonStorage.nil?
+    end
+
+    def trainer_name
+      $Trainer.name
+    end
+
+    def badge_count
+      $Trainer.numbadges
+    end
+
+    def party
+      $Trainer.party.compact
+    end
+
+    def boxed
+      $PokemonStorage.boxes.flat_map { |box| box.pokemon.compact }
+    end
+
+    def egg?(pkmn)
+      pkmn.isEgg?
+    end
+
+    # [dex number, species, form, level]: the dex number is the species id the bot's roster uses.
+    def entry(pkmn)
+      [pkmn.dexnum, pkmn.species.to_s, pkmn.form.to_i, pkmn.level]
+    end
+
+    def badges
+      got = $Trainer.respond_to?(:badges) ? $Trainer.badges : nil
+      got ? got.each_index.select { |i| got[i] } : []
+    end
+
+    # The file the trainer card draws the player with, nil when the engine has none.
+    def sprite_file
+      return nil unless respond_to?(:pbPlayerSpriteFile, true) && $Trainer.respond_to?(:trainertype)
+      file = pbPlayerSpriteFile($Trainer.trainertype)
+      file && respond_to?(:pbResolveBitmap, true) ? pbResolveBitmap(file) : nil
+    end
+
+    # The rest of the trainer card (Scripts/TrainerCard.rb), read when posting.
+    def card
+      t = $Trainer
+      dex = t.respond_to?(:pokedex) ? t.pokedex : nil
+      out = { 'badge_art' => badge_art }
+      out['id'] = t.publicID(t.id).to_i if t.respond_to?(:publicID)
+      out['money'] = t.money.to_i if t.respond_to?(:money)
+      out['owned'] = dex.getOwnedCount.to_i if dex.respond_to?(:getOwnedCount)
+      out['seen'] = dex.getSeenCount.to_i if dex.respond_to?(:getSeenCount)
+      out['time'] = play_time
+      out
+    end
+
+    # Seconds played, as the trainer card counts them.
+    def play_time
+      return nil unless defined?(Graphics) && Graphics.respond_to?(:time_passed) && Graphics.respond_to?(:start_playing)
+      Graphics.time_passed / 40 + (Process.clock_gettime(Process::CLOCK_MONOTONIC) - Graphics.start_playing).to_i
+    end
+  end
+end
