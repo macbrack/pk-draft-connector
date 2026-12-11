@@ -1,0 +1,264 @@
+# Pokemon Reborn (games/reborn/, with the engine code it shares with Rejuvenation in games/rebornverse/): what it
+# sends, when the player is playing as someone else, its battle blocking (a battle-long mark the battle treats as
+# unable to fight) and its marks (box icons, summary pages, the DRAFTED banner, the Options entry), against stand-ins
+# for the game's own classes (Scripts/ and the AllGen mod's patch/Mods/, which keep these names).
+require_relative 'support/reborn'
+
+check("the script is built where Reborn loads mods, after every other mod (AllGen's included)",
+      GAMES['reborn'][:script] == 'patch/Mods/zzzz_draft_connector.rb' && File.file?(REBORN_SCRIPT))
+check("its badge and banner are built into patch/Graphics, where the marks look for them",
+      %w[badge banner].all? { |f| File.file?(File.join(REBORN_DIR, 'patch', "Graphics/Pictures/Draft/#{f}.png")) })
+
+R = DraftRoster
+def roster(ids)
+  bits = Array.new((ids.max || 0) / 8 + 1, 0)
+  ids.each { |n| bits[n >> 3] |= 1 << (n & 7) }
+  bits.pack('C*')
+end
+
+# Scripts/Pokemon.rb (AllGen's patch/Mods/Pokemon.rb has the same names).
+class PokeBattle_Pokemon
+  attr_accessor :species, :form, :level, :hp, :name, :eggsteps, :dexnum
+  def initialize(species, dexnum, form: 0, egg: false, hp: 10)
+    @species, @dexnum, @form, @eggsteps, @hp, @level, @name = species, dexnum, form, egg ? 100 : 0, hp, 12,
+                                                               species.to_s.capitalize
+  end
+  def isEgg?; @eggsteps > 0; end
+end
+Mon = PokeBattle_Pokemon
+rat, raticate, pika, egg = Mon.new(:RATTATA, 19), Mon.new(:RATICATE, 20, form: 1), Mon.new(:PIKACHU, 25), Mon.new(:RATTATA, 19, egg: true)
+boxed = Mon.new(:SPRIGATITO, 906)
+
+# Scripts/Battle_Trainer.rb, Pokedex.rb, Storage.rb, Map.rb.
+Dex = Struct.new(:getOwnedCount, :getSeenCount)
+class Trainer
+  attr_accessor :name, :id, :badges, :money, :party, :pokedex, :tempname, :tempmoney, :tempbadges, :tempid
+  def numbadges; @badges.count { |b| b }; end
+  def publicID(id = nil) (id || @id) & 0xFFFF end
+end
+$Trainer = Trainer.new.tap do |t|
+  t.name, t.id, t.badges, t.money, t.party, t.pokedex = 'Aby', 0x1234ABCD, [true, nil, true], 3000, [rat, raticate, pika, egg], Dex.new(40, 90)
+end
+Box = Struct.new(:pokemon)
+Storage = Struct.new(:boxes) { def contains?(p) boxes.any? { |b| b.pokemon.any? { |q| q.equal?(p) } } end }
+$PokemonStorage = Storage.new([Box.new([boxed, nil])])
+$PokemonGlobal = Struct.new(:challenge, :pokemonSelectionOriginalParty, :snagMachine, :draft_checks_hidden).new
+$game_switches = {}
+
+# Scripts/Utilities.rb: the story's way to show the player as someone else, and back.
+def loadTrainerCard(trainername, trainermoney = 0, trainerbadges = 0, trainerid = $Trainer.id)
+  $Trainer.tempname, $Trainer.tempmoney, $Trainer.tempbadges, $Trainer.tempid = $Trainer.name, $Trainer.money, $Trainer.badges, $Trainer.id
+  $Trainer.name, $Trainer.money = trainername, trainermoney
+  $Trainer.badges = (0...17).map { |i| i < trainerbadges ? true : nil }
+  $Trainer.id = trainerid
+end
+def restoreTrainerCard
+  $Trainer.name, $Trainer.money, $Trainer.badges, $Trainer.id = $Trainer.tempname, $Trainer.tempmoney, $Trainer.tempbadges, $Trainer.tempid
+end
+
+# ---- what it sends ----
+check("it sends each Pokemon's dex number (the Reborn dataset's species id), key, form and level",
+      DraftGame.entry(raticate) == [20, 'RATICATE', 1, 12] && DraftGame.entry(boxed) == [906, 'SPRIGATITO', 0, 12])
+check("the party and every box; eggs are the tracker's to skip",
+      DraftGame.party == [rat, raticate, pika, egg] && DraftGame.boxed == [boxed] && DraftGame.egg?(egg))
+check("badges, name, ID and the trainer card (one set of badge pictures)",
+      DraftGame.badges == [0, 2] && DraftGame.badge_count == 2 && DraftGame.trainer_name == 'Aby' &&
+      DraftGame.player_id == 0x1234ABCD &&
+      DraftGame.card.slice('badge_art', 'id', 'money', 'owned', 'seen') ==
+        { 'badge_art' => 0, 'id' => 0xABCD, 'money' => 3000, 'owned' => 40, 'seen' => 90 })
+
+check("a new save is the player themselves", !DraftGame.other_character?)
+loadTrainerCard('Ame', 0, 18, 777)
+check("while the story shows them as someone else, nothing is theirs, and their own trainer ID still names the save",
+      DraftGame.other_character? && DraftGame.player_id == 0x1234ABCD)
+R.bits = roster([19])
+check("so the draft isn't in force meanwhile", !R.in_force?)
+restoreTrainerCard
+check("once the card is restored they're themselves again, though the game leaves the temp fields set",
+      !DraftGame.other_character? && !$Trainer.tempbadges.nil? && R.in_force?)
+$Trainer.badges = $Trainer.badges.dup
+check("a later change to their badges alone never leaves them stuck as someone else", !DraftGame.other_character?)
+
+# ---- battle blocking ----
+$said = []
+module Kernel
+  def self.pbMessage(text) $said << text end
+end
+# Battle.rb: the player's (combined) party is @party1, their own first and a partner's after.
+class PokeBattle_Battle
+  attr_reader :decision, :sent, :count
+  def initialize(party1, online: false) @party1, @online = party1, online end
+  def isOnline?; @online; end
+  def pbParty(_idx) @party1 end
+  def pbPokemonCount(party) party.count { |p| p && p.hp > 0 && !p.isEgg? } end
+  def pbAllFainted?(party) pbPokemonCount(party) == 0 end
+  def pbFindNextUnfainted(party, start, finish = -1)
+    finish = party.length if finish < 0
+    (start...finish).find { |i| party[i] && party[i].hp > 0 && !party[i].isEgg? } || -1
+  end
+  def pbDisplayPaused(text) $said << text end
+  def pbCanSwitchLax?(_idx, _to, _show) :base end
+  def pbStartBattle(canlose = false)   # what the battle sees while it runs
+    @sent, @count = pbFindNextUnfainted(@party1, 0), pbPokemonCount(@party1)
+    @decision = 1
+  end
+end
+
+R.bits = roster([19, 20])   # Rattata's family
+partner = Mon.new(:PIKACHU, 25)
+battle = PokeBattle_Battle.new($Trainer.party + [partner])
+check("a battle starts with the undrafted Pikachu not counted as able, the partner's untouched",
+      battle.pbStartBattle == 1 && battle.count == 3 && battle.sent == 0)
+check("and the mark comes off when it ends, leaving nothing in the save",
+      !pika.draft_blocked && !pika.instance_variable_defined?(:@draft_blocked) && battle.pbPokemonCount([pika]) == 1)
+
+lead = Mon.new(:PIKACHU, 25)
+$Trainer.party = [lead, rat]
+check("the first Pokemon sent out is the first drafted one",
+      PokeBattle_Battle.new($Trainer.party).tap(&:pbStartBattle).sent == 1)
+$Trainer.party = [rat, raticate, pika, egg]
+
+pika.draft_blocked = true
+mid = PokeBattle_Battle.new($Trainer.party)
+mid.instance_variable_set(:@draft_marked, [pika])
+$said.clear
+check("switching to a marked Pokemon says it isn't responding; others go to the game's own check",
+      mid.pbCanSwitchLax?(0, 2, true) == false && $said == ["Pikachu isn't responding!"] &&
+      mid.pbCanSwitchLax?(0, 2, false) == false && $said.size == 1 &&
+      mid.pbCanSwitchLax?(0, 0, true) == :base && mid.pbCanSwitchLax?(0, -1, true) == :base)
+check("while marks are on, a marked Pokemon doesn't count toward 'all fainted'", mid.pbPokemonCount([pika]) == 0)
+check("and is skipped when choosing who goes out", mid.pbFindNextUnfainted([pika, rat], 0) == 1 &&
+      mid.pbFindNextUnfainted([pika], 0) == -1)
+R.unblock([pika])
+
+R.bits = roster([906])   # only Sprigatito, which is boxed: nobody in the party
+$said.clear
+lost = PokeBattle_Battle.new($Trainer.party)
+check("with no drafted Pokemon able to fight, the battle is lost at once",
+      lost.pbStartBattle == 2 && lost.decision == 2 && lost.sent.nil? && $said.last.include?('no drafted') &&
+      $Trainer.party.none? { |p| p.instance_variable_defined?(:@draft_blocked) })
+
+R.bits = roster([])
+check("an empty roster blocks nothing", PokeBattle_Battle.new($Trainer.party).tap(&:pbStartBattle).count == 3)
+
+R.bits = roster([19])
+check("an online battle against another player blocks nothing (both games must play it the same)",
+      PokeBattle_Battle.new($Trainer.party, online: true).tap(&:pbStartBattle).count == 3)
+
+loadTrainerCard('Ame', 0, 18)
+check("nothing is blocked while the player is someone else",
+      PokeBattle_Battle.new($Trainer.party).tap(&:pbStartBattle).count == 3)
+restoreTrainerCard
+
+# OrgBattle.rb: a challenge keeps the real party as @oldParty (no reader) and puts the challenge's in $Trainer.party.
+real = $Trainer.party
+rental = Mon.new(:PIKACHU, 25)
+data = Object.new.tap { |d| d.instance_variable_set(:@oldParty, real); d.define_singleton_method(:inProgress) { true } }
+$PokemonGlobal.challenge = Object.new.tap { |c| c.instance_variable_set(:@bc, data) }
+$Trainer.party = [rental]
+check("a Battle Factory's rentals are lent, not the player's: never blocked",
+      PokeBattle_Battle.new([rental]).tap(&:pbStartBattle).count == 1)
+$Trainer.party = [rat, pika]   # the Battle Tower: picked from the player's own party
+check("a challenge fought with the player's own Pokemon (the Battle Tower) still blocks",
+      PokeBattle_Battle.new($Trainer.party).tap(&:pbStartBattle).count == 1)
+data.define_singleton_method(:inProgress) { false }
+$Trainer.party = [rental]
+check("once the challenge is over its old party no longer counts: the party is the player's own again",
+      PokeBattle_Battle.new([rental]).pbStartBattle == 2)
+$PokemonGlobal.challenge = nil
+$PokemonGlobal.pokemonSelectionOriginalParty = real   # Selection.rb: a choice of the player's own
+$Trainer.party = [pika, rat]
+check("a Pokemon selection is the player's own: blocked",
+      PokeBattle_Battle.new($Trainer.party).tap(&:pbStartBattle).count == 1)
+$PokemonGlobal.pokemonSelectionOriginalParty = nil
+$Trainer.party = real
+
+# ---- marks ----
+$drawn = []
+def pbDrawImagePositions(bitmap, spots) spots.each { |s| $drawn << [bitmap, *s[0, 3]] } end
+Bmp = Struct.new(:width, :height)
+class PokemonBoxIcon   # Storage.rb: a fresh two-frame bitmap per icon (pbPokemonIconBitmap)
+  attr_accessor :bitmap
+  def initialize(pokemon, viewport = nil) @bitmap = pokemon ? Bmp.new(128, 64) : nil end
+end
+R.bits = roster([19, 20, 906])
+icon = ->(mon) { $drawn.clear; PokemonBoxIcon.new(mon); $drawn.dup }
+drawn = icon.(rat)
+check("a drafted Pokemon's box icon gets the badge on both frames",
+      drawn.map { |d| d[1..] } == [[DraftMarks::BADGE, 42, 44], [DraftMarks::BADGE, 106, 44]])
+check("undrafted, egg, empty and other people's icons get none; boxed ones do",
+      icon.(pika).empty? && icon.(egg).empty? && icon.(nil).empty? && icon.(Mon.new(:RATTATA, 19)).empty? &&
+      icon.(boxed).size == 2)
+
+Overlay = Struct.new(:bitmap)
+class PokemonSummaryScene   # Summary.rb: every page with the shiny star redraws the overlay whole
+  def initialize; @sprites = { 'overlay' => Overlay.new(:overlay) }; end
+  %i[drawPageOne drawPageTwo drawPageThree drawPageFour drawPageFive drawAbilPage drawZMovePage].each do |m|
+    define_method(m) { |_pokemon| $drawn << m }
+  end
+end
+pages = %i[drawPageOne drawPageTwo drawPageThree drawPageFour drawPageFive drawAbilPage drawZMovePage]
+summary = ->(mon, page) { $drawn.clear; PokemonSummaryScene.new.send(page, mon); $drawn.dup }
+check("every summary page draws the badge under the shiny star, after the page",
+      pages.all? { |pg| summary.(rat, pg) == [pg, [:overlay, DraftMarks::BADGE, 4, 158]] })
+check("not for an undrafted Pokemon or an egg", summary.(pika, :drawPageOne) == [:drawPageOne] &&
+      summary.(egg, :drawPageOne) == [:drawPageOne])
+$PokemonGlobal.draft_checks_hidden = true
+check("hidden checks draw no badge", icon.(rat).empty? && summary.(rat, :drawPageTwo) == [:drawPageTwo])
+$PokemonGlobal.draft_checks_hidden = nil
+
+# Battle.rb, Battler.rb, Battle_Scene.rb, PBScene.rb.
+module PBScene
+  HPGAUGE_X = 102
+  HPGAUGE_Y = 40
+end
+Fight = Struct.new(:opponent, :online) do
+  def pbIsOpposing?(index) index.odd? end
+  def isOnline?; online; end
+end
+Battler = Struct.new(:pokemon, :battle, :index, :shadow, :issossmon, :isbossmon, :capturable, :shieldCount, :effects) do
+  def isShadow?; shadow; end
+end
+foe = ->(mon, battle, **o) { Battler.new(mon, battle, o.fetch(:index, 1), o[:shadow], o[:sos], o[:boss], o[:capturable], o.fetch(:shields, 0), o.fetch(:effects, {})) }
+class PokemonDataBox
+  attr_accessor :bitmap
+  def initialize(battler) @battler, @spritebaseX, @spritebaseY, @bitmap = battler, 16, 0, :box end
+  def refresh(loopstop = false) $drawn << :base end
+end
+box = ->(battler) { $drawn.clear; PokemonDataBox.new(battler).refresh; $drawn.dup }
+wild, trainer = Fight.new(nil, false), Fight.new(:trainer, false)
+check("a wild drafted foe gets the DRAFTED banner just under its HP bar",
+      box.(foe.(rat, wild)) == [:base, [:box, DraftMarks::BANNER, 16 + 102, 46]])
+check("it goes by who the box shows (Illusion's disguise)",
+      box.(foe.(pika, wild, effects: { Illusion: Struct.new(:pokemon).new(rat) })).size == 2 &&
+      box.(foe.(rat, wild, effects: { Illusion: Struct.new(:pokemon).new(pika) })) == [:base])
+check("nothing for an undrafted foe, the player's own side, a trainer's Pokemon or an online battle",
+      box.(foe.(pika, wild)) == [:base] && box.(foe.(rat, wild, index: 0)) == [:base] &&
+      box.(foe.(rat, trainer)) == [:base] && box.(foe.(rat, Fight.new(nil, true))) == [:base])
+check("a trainer's Shadow Pokemon only once the player has the Snag Machine",
+      box.(foe.(rat, trainer, shadow: true)) == [:base] &&
+      ($PokemonGlobal.snagMachine = true; box.(foe.(rat, trainer, shadow: true)).size == 2))
+check("nothing for an SOS ally, a boss with shields up or one not meant to be caught; a boss to catch, yes",
+      box.(foe.(rat, wild, sos: true)) == [:base] && box.(foe.(rat, wild, boss: true, capturable: true, shields: 2)) == [:base] &&
+      box.(foe.(rat, wild, boss: true, capturable: false)) == [:base] &&
+      box.(foe.(rat, wild, boss: true, capturable: true)).size == 2)
+$game_switches[:No_Catching] = true
+check("nothing while the story turns catching off", box.(foe.(rat, wild)) == [:base])
+$game_switches[:No_Catching] = false
+
+class EnumOption   # Options.rb
+  attr_reader :name, :values, :get, :set, :description
+  def initialize(name, values, get, set, description = '') @name, @values, @get, @set, @description = name, values, get, set, description end
+end
+class PokemonOptionScene
+  def initOptions; [:autorunning]; end
+end
+draft = PokemonOptionScene.new.initOptions
+check("Options lists Draft Checks after the game's own", draft.first == :autorunning &&
+      draft.last.name == 'Draft Checks' && draft.last.values == %w[Show Hide] && draft.last.get.call == 0)
+draft.last.set.call(1)
+check("Hide saves it with the game and hides the checks", $PokemonGlobal.draft_checks_hidden == true &&
+      !DraftMarks.badges_shown? && draft.last.get.call == 1)
+draft.last.set.call(0)
+R.bits = roster([])
+check("without a draft in force the option isn't there", PokemonOptionScene.new.initOptions == [:autorunning])

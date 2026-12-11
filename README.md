@@ -7,8 +7,8 @@ Aura pack ([macbrack/rejuvenation-plus](https://github.com/macbrack/rejuvenation
 | Feature | What the player sees |
 |---|---|
 | Box sync | The party, PC boxes and trainer card (badges, ID, money, Pokedex, play time, sprite) reach the bot's `/caught` and Trainer info whenever they change, a few seconds after the change settles. Offline play is fine; it catches up later. |
-| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. Link battles with a friend's game block nothing. |
-| Draft marks | A gold check on drafted Pokemon in the PC and summary, which can be turned off per save (Rejuvenation: the PC box menu's "Hide Draft Checks"; Tectonic: Options, User Interface Options, "Draft Checks"), and a mark on wild Pokemon the player can catch whose family is drafted (Rejuvenation: a DRAFTED banner; Tectonic: the gold check after the level). |
+| Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. Link and online battles with a friend's game block nothing. |
+| Draft marks | A gold check on drafted Pokemon in the PC and summary, which can be turned off per save (Rejuvenation: the PC box menu's "Hide Draft Checks"; Reborn: Options, "Draft Checks"; Tectonic: Options, User Interface Options, "Draft Checks"), and a mark on wild Pokemon the player can catch whose family is drafted (Rejuvenation and Reborn: a DRAFTED banner; Tectonic: the gold check after the level). |
 
 Nothing happens until the game folder has a link file from the bot, so the mod is safe to keep installed.
 
@@ -17,6 +17,7 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 | Game | Status | Install |
 |---|---|---|
 | Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Reborn | Everything above (Episode 19.5, with or without the AllGen mod) | Download `draft-connector-reborn.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
 | Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 
@@ -31,7 +32,7 @@ Aura sets the old `patch` folder aside, so unzip the connector again after it.
 
 The sync code is written once and shared: `core/` holds what every Essentials game uses (link files and claims, the
 payload, the webhook client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
-and its marks. `assets/` holds the pictures every game uses. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
+and its marks; `games/rebornverse/` holds what Reborn and Rejuvenation share, as they run the same engine. `assets/` holds the pictures every game uses. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
 `docs/game-sync-spec.md`.
 
 - Check: `python3 scripts/scoped_check.py` (`--full` for everything; `python` on Windows) runs lint and tests for what
