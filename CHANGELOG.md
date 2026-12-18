@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.10.0 - 2026-12-18
+- Reborn: the Battle Style option (Shift or Set) is reported with the Battle Mode, as in "AnyGo (Set)", so a switch between free switching and Set is tracked like a change of difficulty.
+
 ## 1.9.0 - 2026-12-18
 - Fair play: every gym, Elite Four and Champion win is reported with the team that won it and the difficulty it was won on, and every report says how many badges the player had then.
 - Reborn: the AllGen mod's Battle Mode (Reborn, AllGen or AnyGo, in Options) is reported as the game's difficulty, and each switch is reported.
