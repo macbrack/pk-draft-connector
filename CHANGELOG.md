@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1 - 2026-12-18
+- Draft marks now show Both by default: gold checks on your drafted Pokémon and red X's on the ones you can't use, with DRAFTED and UNDRAFTED banners on catchable wild Pokémon. Pick Checks in Draft Checks (Rejuvenation: the PC box menu's Draft Marks) for the old look.
+
 ## 1.3.0 - 2026-12-18
 - Draft Checks has a new choice, Red X: instead of gold checks on your drafted Pokémon, the ones you can't use get a red X in the PC and summary, and catchable wild Pokémon you didn't draft get an UNDRAFTED banner (Tectonic: a red X after the level). A Both choice shows checks and red X's together. Checks stay the default. In Rejuvenation it's the PC box menu's Draft Marks command.
 
