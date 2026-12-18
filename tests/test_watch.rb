@@ -198,22 +198,36 @@ check("a change again: what went off and on, then the next battle (a wild one)",
       e.inspect)
 
 # ---- difficulty (the AllGen mod's Battle Mode) ----
+# patch/Mods/AllGen Reborn.rb: the option, and the switches battles read, set from it as a save loads and as it
+# changes in Options.
 Options = Struct.new(:battleMode)
+def pbCheckDifficultySwitches
+  3.times { |m| $game_switches[3002 + m] = ($Settings.battleMode == m) }
+end
 check("Reborn without the AllGen mod has no difficulty", W.settings['difficulty'].nil?)
-$Settings = Options.new(2)
+$Settings = Options.new(0)
+check("with it, a save from before it set its switches plays as Reborn", W.settings['difficulty'] == 'Reborn')
+$Settings.battleMode = 2
+pbCheckDifficultySwitches
 look.()
 check("with it, its Battle Mode is the difficulty; its first look is a change from none",
       W.payload[0]['difficulty'] == 'AnyGo' && kinds.() == ['setting'], events.().inspect)
 take.()
+$Settings.battleMode = 0   # the option moved, the switches not yet: battles still play AnyGo
+check("the difficulty is the one battles play on (the switches), not the option before they follow it",
+      W.settings['difficulty'] == 'AnyGo')
+$Settings.battleMode = 2
 $t += W::BADGE_AFTER + 1   # long after the battles above
 $Trainer.badges = [true, true]
 $Settings.battleMode = 1
+pbCheckDifficultySwitches
 look.()
 e = take.()
 check("switching Battle Mode in Options is a change of difficulty, with the badges the player had then",
       e.length == 1 && e[0]['k'] == 'setting' && e[0]['from'] == 'AnyGo' && e[0]['to'] == 'AllGen' && e[0]['b'] == 2,
       e.inspect)
 $Settings.battleMode = 2
+pbCheckDifficultySwitches
 look.()
 PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).pbStartBattle   # the first battle under it
 take.()

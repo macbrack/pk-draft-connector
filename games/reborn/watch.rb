@@ -2,13 +2,15 @@
 # engine's, games/rebornverse/watch.rb).
 #
 # The difficulty is the AllGen mod's Battle Mode (patch/Mods/AllGen Reborn.rb: Options > Battle Mode, kept in the
-# game's options as $Settings.battleMode, 0 Reborn, 1 AllGen, 2 AnyGo, and copied into switches 3002-3004 as a save
-# loads); Reborn alone has none. Its passwords (codes, Scripts/Reborn/RebornScripts.rb's PASSWORD_HASH, which the
+# game's options as $Settings.battleMode, 0 Reborn, 1 AllGen, 2 AnyGo). Battles read it from switches 3002-3004 (the
+# trainer's team: +30 AllGen, +60 AnyGo, and the AI), which pbCheckDifficultySwitches sets from the option as a save
+# loads and as the option changes, so the switches are what's reported: what the next battle is fought on. Reborn
+# alone (no Battle Mode option) has none. Its passwords (codes, Scripts/Reborn/RebornScripts.rb's PASSWORD_HASH, which the
 # AllGen mod adds to) are each a game switch that's on while the code is. Several names can share a switch
 # ("doublemoney", "moneybags" and "richboy" are one code), so each code is sent as every name it has. A pack
 # ("qol", "easymode") turns on its codes one by one, so only those are sent as codes, and the packs are sent apart.
 module DraftGame
-  BATTLE_MODES = %w[Reborn AllGen AnyGo].freeze
+  BATTLE_MODES = { 3004 => 'AnyGo', 3003 => 'AllGen', 3002 => 'Reborn' }.freeze   # each mode's switch
   BIG_FIGHTS = [].freeze   # each as the battle names its opponent (opponent_of)
 
   class << self
@@ -17,7 +19,8 @@ module DraftGame
     end
 
     def battle_mode
-      $Settings.respond_to?(:battleMode) ? BATTLE_MODES.fetch($Settings.battleMode.to_i, nil) : nil
+      return nil unless $Settings.respond_to?(:battleMode) && $game_switches
+      BATTLE_MODES.find { |switch, _| $game_switches[switch] }&.last || 'Reborn'
     end
 
     # Its big fights besides gyms, the Elite Four and the Champion.
