@@ -68,9 +68,11 @@ module DraftMarks
     end
   end
 
+  # Wrapped by alias, not prepend: AllGen's "Split Mega and Gigantamax" mod aliases initOptions itself, and an alias
+  # taken over a prepended hook finds the hook, which calls back into that mod: endless recursion (stack level too deep).
   module OptionsHook
-    def initOptions
-      options = super
+    def draft_initOptions
+      options = draft_original_initOptions
       return options unless $PokemonGlobal && DraftRoster.in_force?
       options << EnumOption.new(
         _INTL('Draft Checks'), [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
@@ -95,5 +97,9 @@ class PokemonDataBox
 end
 
 class PokemonOptionScene
-  prepend DraftMarks::OptionsHook
+  include DraftMarks::OptionsHook
+  if method_defined?(:initOptions) && !method_defined?(:draft_original_initOptions)
+    alias_method :draft_original_initOptions, :initOptions
+    alias_method :initOptions, :draft_initOptions
+  end
 end
