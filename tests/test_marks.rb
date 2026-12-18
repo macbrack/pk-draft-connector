@@ -73,6 +73,12 @@ wild = ->(mon, **o) { foe.(mon, **o) }
 end
 
 R.bits = roster([25, 26])
+class PokemonGlobalMetadata; end
+$PokemonGlobal = PokemonGlobalMetadata.new
+check("a save that never picked a choice shows Both: the check on drafted ones, the red X on the rest",
+       DraftMarks.style == :both && badges.(pika).map { |_, f, _, _| f } == [DraftMarks::BADGE] * 2 &&
+       badges.(rat).map { |_, f, _, _| f } == [DraftMarks::CROSS] * 2)
+DraftMarks.style = :checks   # the checks below are Checks'; Red X, Both and Hide come after
 icon = badges.(pika)
 check("a drafted party Pokemon's box icon gets the badge on both animation frames, bottom right of each",
        icon.map { |_, f, x, y| [f, x, y] } == [[DraftMarks::BADGE, 46, 48], [DraftMarks::BADGE, 118, 48]], icon.inspect)
@@ -124,7 +130,6 @@ check("a databox with no Pokemon draws nothing extra", banner.(wild.(nil)).empty
 
 # The PC box menu's Draft Marks command (Storage_Registry.rb's :box_commands_menu, built by
 # PokemonStorageScreen#pbBoxCommands; the list is PokemonStorageScene#pbShowCommands, -1 for B).
-class PokemonGlobalMetadata; end
 $PokemonGlobal = PokemonGlobalMetadata.new
 BoxScreen = Struct.new(:held, :said, :scene) do
   def pbHeldPokemon; held; end
@@ -142,11 +147,12 @@ pick = ->(screen, answer) do
 end
 screen = BoxScreen.new(nil, [], BoxScene.new(0))
 
-check("a save from before the choice (nothing stored) shows the checks; the box menu has Draft Marks",
-       $PokemonGlobal.draft_checks_hidden.nil? && badges.(pika).size == 2 && box_menu.(screen)[0] == ["Draft Marks"])
+check("a save from before the choice (nothing stored) shows Both; the box menu has Draft Marks",
+       DraftMarks.style == :both && badges.(pika).size == 2 && badges.(rat).size == 2 &&
+       box_menu.(screen)[0] == ["Draft Marks"])
 pick.(screen, 1)
-check("Draft Marks lists Checks, Red X and Hide, the current one picked",
-       screen.scene.asked[1] == ["Checks", "Red X", "Both", "Hide"] && screen.scene.asked[2] == 0)
+check("Draft Marks lists Checks, Red X, Both and Hide, the current one (Both) picked",
+       screen.scene.asked[1] == ["Checks", "Red X", "Both", "Hide"] && screen.scene.asked[2] == 2)
 check("Red X saves the choice and redraws the box",
        $PokemonGlobal.draft_marks_style == :crosses && DraftMarks.style == :crosses && screen.scene.redraws == 1)
 check("Red X: the player's undrafted Pokemon get the red X on both frames and in the summary; drafted ones nothing",
@@ -185,7 +191,7 @@ R.bits = roster([])
 check("no draft in force: the box menu has no draft command", box_menu.(screen)[0].empty?)
 R.bits = roster([25, 26])
 $PokemonGlobal = nil
-check("no game loaded yet ($PokemonGlobal nil): checks", DraftMarks.style == :checks)
+check("no game loaded yet ($PokemonGlobal nil): Both", DraftMarks.style == :both)
 
 check("draft marks never rescue (with $DEBUG on a raise is costly; databox refresh runs every HP animation frame)",
       !File.read(File.join(__dir__, '..', 'games', 'rejuvenation', 'marks.rb'), encoding: 'utf-8').match?(/\brescue\b/))

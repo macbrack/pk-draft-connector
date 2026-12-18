@@ -174,6 +174,8 @@ $PokemonGlobal.pokemonSelectionOriginalParty = nil
 $Trainer.party = real
 
 # ---- marks ----
+check("a save that never picked a choice shows Both", DraftMarks.style == :both)
+DraftMarks.style = :checks   # the checks below are Checks'; Red X, Both and Hide come after
 $drawn = []
 def pbDrawImagePositions(bitmap, spots) spots.each { |s| $drawn << [bitmap, *s[0, 3]] } end
 Bmp = Struct.new(:width, :height)
@@ -217,7 +219,7 @@ $PokemonGlobal.draft_marks_style = :both
 check("Both: the gold check on drafted Pokemon and the red X on undrafted ones",
       icon.(rat).map { |d| d[1] } == [DraftMarks::BADGE] * 2 && icon.(pika).map { |d| d[1] } == [DraftMarks::CROSS] * 2 &&
       summary.(pika, :drawPageOne) == [:drawPageOne, [:overlay, DraftMarks::CROSS, 4, 158]] && icon.(egg).empty?)
-$PokemonGlobal.draft_marks_style = nil
+$PokemonGlobal.draft_marks_style = :checks
 
 # Battle.rb, Battler.rb, Battle_Scene.rb, PBScene.rb.
 module PBScene
@@ -290,7 +292,8 @@ draft.last.set.call(3)
 check("Hide saves it in the older save field, which older connectors read too",
       $PokemonGlobal.draft_checks_hidden == true && DraftMarks.style == :hidden && draft.last.get.call == 3)
 draft.last.set.call(0)
-check("Checks clears both", !$PokemonGlobal.draft_checks_hidden && !$PokemonGlobal.draft_marks_style &&
+check("Checks is saved too, so it isn't taken for the default", !$PokemonGlobal.draft_checks_hidden &&
+      $PokemonGlobal.draft_marks_style == :checks &&
       DraftMarks.style == :checks)
 R.bits = roster([])
 check("without a draft in force the option isn't there", PokemonOptionScene.new.initOptions == [:autorunning])
