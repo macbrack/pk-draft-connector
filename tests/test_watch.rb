@@ -291,6 +291,16 @@ fp = W.fingerprint
 W.acked(1, [], W.ledger)
 look.()
 check("and its acceptance doesn't (no second post for nothing)", W.fingerprint == fp && events.().empty?)
+70.times { W.note('debug_menu', 'c' => 'x') }
+fp = W.fingerprint
+W.acked(W.payload[1], [], W.ledger)
+look.()
+check("a post that left events waiting changes the fingerprint, so the rest follow without waiting for news",
+      W.ledger['events'].length == 20 && W.fingerprint != fp, W.ledger['events'].length.to_s)
+fp = W.fingerprint
+W.acked(W.payload[1], [], W.ledger)
+look.()
+check("and once the last of them is accepted nothing more goes", W.ledger['events'].empty? && W.fingerprint == fp)
 
 check("JSON for the payload", W.json({ 'a' => [1, 'x"y', nil, true], 'b' => :sym }) == '{"a":[1,"x\"y",null,true],"b":"sym"}')
 

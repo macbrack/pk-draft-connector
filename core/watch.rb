@@ -291,10 +291,12 @@ module DraftWatch
 
     # ---- the post ----
 
-    # What changes the post's fingerprint: something new happened, the settings changed, or the player saved.
+    # What changes the post's fingerprint: something new happened, the settings changed, the player saved, or a
+    # post took its PER_POST events and left more waiting (they follow in the next post, not at the next change).
     def fingerprint
       led = ledger
-      led ? [led['serial'], led['settings'], led['last_save'], !@files.nil?] : nil
+      return nil unless led
+      [led['serial'], led['settings'], led['last_save'], !@files.nil?, [led['events'].length - PER_POST, 0].max]
     end
 
     # The "watch" object of a post, how many events it carries, whether it carries the files, and the save's record
