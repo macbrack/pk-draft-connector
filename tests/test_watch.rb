@@ -228,6 +228,20 @@ check("a change again: what went off and on, then the next battle (a wild one)",
       e[0]['off'] == [%w[doublemoney moneybags]] && e[0]['on'] == [['qolcode']] && e[1]['vs'] == 'wild RATTATA',
       e.inspect)
 
+# ---- undrafted Pokemon taken into battle (MacLeod: a warning when one is on the team they battle with) ----
+DraftRoster.instance_variable_set(:@bits, [0b10].pack('C*') + "\0" * 40)   # only Bulbasaur (1) is drafted
+undrafted = $Trainer.party.reject { |p| p.dexnum == 1 }
+PokeBattle_Battle.new([Foe.new('Julia')], []).pbStartBattle
+e = take.()
+check("a battle entered with undrafted Pokemon in the party names them and the opponent",
+      e.length == 1 && e[0]['k'] == 'undrafted' && e[0]['vs'] == 'Gym Leader Julia' &&
+      e[0]['team'].map { |m| m['s'] } == undrafted.map { |p| p.species.to_s }, e.inspect)
+PokeBattle_Battle.new([Foe.new('Julia')], []).pbStartBattle
+check("each one once a session", events.().empty?)
+PokeBattle_Battle.new(nil, [], true).pbStartBattle
+check("an online battle blocks nothing, so it's never reported", events.().empty?)
+DraftRoster.instance_variable_set(:@bits, nil)
+
 # ---- saving and loading ----
 saveNew
 $t = 3600 + 2   # loaded again a moment later, at the play time it was written with

@@ -232,16 +232,30 @@ module DraftWatch
                         'on' => is - was, 'off' => was - is }.reject { |_, v| v.nil? || v == [] })
     end
 
-    # Called as a battle starts: the first battle after the settings changed is reported, with them.
+    # Called as a battle starts: the first battle after the settings changed is reported, with them, and the player's
+    # own undrafted Pokemon taken into it (battles block them, so taking one in is worth a look), each once a session.
     def battle(vs, online)
       guard do
         led = ledger
-        next if led.nil? || online || !led['battle_due']
+        next if led.nil? || online
+        undrafted_in_battle(vs)
+        next unless led['battle_due']
         led['battle_due'] = false
         now = led['settings'] || settings
         note('battle', { 'vs' => vs, 'map' => DraftGame.map_name, 'difficulty' => now['difficulty'],
                          'codes' => now['codes'] }.compact)
       end
+    end
+
+    def undrafted_in_battle(vs)
+      return unless DraftRoster.in_force?
+      @warned ||= {}
+      team = DraftRoster.own(DraftGame.party).reject do |p|
+        DraftGame.egg?(p) || DraftRoster.drafted?(DraftGame.entry(p)[0]) || @warned[DraftGame.mon_id(p) || p.object_id]
+      end
+      return if team.empty?
+      team.each { |p| @warned[DraftGame.mon_id(p) || p.object_id] = true }
+      note('undrafted', 'vs' => vs, 'team' => team.map { |p| mon_fields(p) })
     end
 
     # ---- saving and loading ----
