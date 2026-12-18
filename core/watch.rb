@@ -11,7 +11,7 @@
 #   Pokemon the player already has is a duplicate. Evolution's own copy (Shedinja) is stamped as made in play.
 # - Settings: the game's difficulty and every code (password) that's on, each time, and the first battle after any
 #   of them changed, with the settings it was fought under.
-# - Free switches: each battle in which the player took the Shift style's free switch (the offer to change Pokemon
+# - Free switches: each battle in which the player took the Shift style's free switch (Reborn) (the offer to change Pokemon
 #   as the foe sends in its next one), with how many; a switch on the player's own turn isn't one.
 # - Important wins: each gym (a trainer battle won, then a badge), Elite Four member, Champion and the game's other
 #   big fights (DraftGame.big_fight), with the team that won and the settings it was won under.

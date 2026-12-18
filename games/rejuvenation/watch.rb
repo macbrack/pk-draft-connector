@@ -1,9 +1,8 @@
-# Fair play in Pokemon Rejuvenation: its difficulty, its codes and its free switches (the rest is the engine's,
+# Fair play in Pokemon Rejuvenation: its difficulty and its codes (the rest is the engine's,
 # games/rebornverse/watch.rb).
 #
 # The difficulty is chosen at the start and kept in the DifficultyModes variable (Rejuv/Battle/Difficulty Modes.rb:
-# 1 Casual, 2 Intense, anything else Normal), sent with the Battle Style option (Scripts/Options.rb,
-# $Settings.battlestyle: 0 Shift, free switching after a faint, 1 Set, none), as in "Normal (Set)", as Reborn's is. The codes (passwords, Scripts/Passwords.rb) are the game's own list of
+# 1 Casual, 2 Intense, anything else Normal). The codes (passwords, Scripts/Passwords.rb) are the game's own list of
 # those on, pbActivePasswords, each with its name and aliases; a pack's codes are each on by themselves, and the
 # packs are sent apart.
 module DraftGame
@@ -13,8 +12,7 @@ module DraftGame
     def fair_settings
       mode = $game_variables ? $game_variables[:DifficultyModes].to_i : 0
       codes = respond_to?(:pbActivePasswords, true) ? pbActivePasswords : []
-      style = $Settings.respond_to?(:battlestyle) ? " (#{$Settings.battlestyle.to_i == 1 ? 'Set' : 'Shift'})" : ''
-      { 'difficulty' => DIFFICULTIES.fetch(mode, 'Normal') + style,
+      { 'difficulty' => DIFFICULTIES.fetch(mode, 'Normal'),
         'codes' => codes.map { |pw| code_names(pw) }.reject(&:empty?) }
     end
 
@@ -50,21 +48,3 @@ module DraftGame
     end
   end
 end
-
-module DraftWatch
-  # The Shift style's free switch (Battle.rb, pbSwitch's "Handle Shift mode"): as the foe is about to send in its
-  # next Pokemon, the player is asked whether to switch, and picks one through pbSwitchInBetween([0], true, true,
-  # :Replacement). A forced replacement is the same call but can't be cancelled, and a switch on the player's turn
-  # isn't a replacement. A cancelled pick (-1) switches nothing.
-  module FreeSwitchHook
-    def pbSwitchInBetween(indices, lax, cancancel, agent)
-      chosen = super
-      picked = chosen.respond_to?(:[]) ? chosen[0] : nil
-      DraftWatch.free_switch if agent == :Replacement && cancancel && @shiftStyle && indices == [0] &&
-                                picked.is_a?(Integer) && picked >= 0
-      chosen
-    end
-  end
-end
-
-PokeBattle_Battle.prepend(DraftWatch::FreeSwitchHook)
