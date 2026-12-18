@@ -59,6 +59,64 @@ module DraftGame
       $Trainer.respond_to?(:money) ? $Trainer.money : 0
     end
 
+    # ---- the baseline (DraftWatch.baseline) ----
+
+    # Where the player's Pokemon are kept, each place with its Pokemon: the party, each box that holds any (donation
+    # boxes too, by the name the box has), the day care.
+    def places
+      return [] unless ready?
+      out = [['Party', $Trainer.party.compact]]
+      $PokemonStorage.boxes.each_with_index do |box, i|
+        mons = box.pokemon.compact
+        out << [box.respond_to?(:name) && !box.name.to_s.empty? ? box.name.to_s : "Box #{i + 1}", mons] unless mons.empty?
+      end
+      care = $PokemonGlobal.respond_to?(:day_care) ? $PokemonGlobal.day_care : nil
+      cared = care.respond_to?(:slots) ? care.slots.map { |s| s.respond_to?(:pokemon) ? s.pokemon : nil }.compact : []
+      out << ['Day care', cared] unless cared.empty?
+      out
+    end
+
+    STATS = %i[HP ATTACK DEFENSE SPECIAL_ATTACK SPECIAL_DEFENSE SPEED].freeze
+
+    # One Pokemon in detail (the Chasm plugins' Pokemon.rb): its nickname, nature, ability, held items (it can hold
+    # more than one), moves, EVs and stats; Tectonic has no IVs. The game's data (natures, abilities, items, moves) give
+    # their names.
+    def mon_detail(pkmn)
+      six = ->(v) { v.is_a?(Hash) ? STATS.map { |s| v[s].to_i } : nil }
+      moves = pkmn.respond_to?(:moves) && pkmn.moves ? pkmn.moves.compact : []
+      { 'n' => pkmn.respond_to?(:name) ? pkmn.name.to_s : nil,
+        'nature' => pkmn.respond_to?(:nature) ? named(pkmn.nature) : nil,
+        'ability' => pkmn.respond_to?(:ability) ? named(pkmn.ability) : nil,
+        'item' => pkmn.respond_to?(:items) && !pkmn.items.empty? ? pkmn.items.map { |i| item_name(i) }.join(', ') : nil,
+        'moves' => moves.map { |m| named(m) }.compact,
+        'iv' => pkmn.respond_to?(:iv) ? six.(pkmn.iv) : nil, 'ev' => pkmn.respond_to?(:ev) ? six.(pkmn.ev) : nil,
+        'stats' => %i[totalhp attack defense spatk spdef speed].map { |m| pkmn.respond_to?(m) ? pkmn.send(m).to_i : 0 },
+        'shiny' => pkmn.respond_to?(:shiny?) ? pkmn.shiny? == true : nil, 'egg' => egg?(pkmn) }
+    end
+
+    # The items the player has: the bag's pockets and the PC's item storage, each as [name, how many].
+    def items
+      bag = $PokemonBag
+      pc = $PokemonGlobal.respond_to?(:pcItemStorage) ? $PokemonGlobal.pcItemStorage : nil
+      [['Bag', bag.respond_to?(:pockets) && bag.pockets ? item_list(bag.pockets.compact.flatten(1)) : []],
+       ['PC', pc.respond_to?(:items) && pc.items ? item_list(pc.items) : []]]
+    end
+
+    def item_list(pairs)
+      pairs.select { |e| e.is_a?(Array) && e[0] && e[1].to_i > 0 }.map { |item, n| [item_name(item), n.to_i] }
+    end
+
+    def item_name(item)
+      data = defined?(GameData::Item) ? GameData::Item.try_get(item) : nil
+      data ? data.name.to_s : item.to_s
+    end
+
+    # The name of one of the game's things (a nature, ability, item or move: game data with a name), else its id.
+    def named(thing)
+      return nil if thing.nil?
+      thing.respond_to?(:name) ? thing.name.to_s : thing.to_s
+    end
+
     def save_count
       $game_system && $game_system.respond_to?(:save_count) ? $game_system.save_count : 0
     end

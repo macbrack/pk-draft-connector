@@ -19,6 +19,8 @@ def check(name, ok, detail = "")
 end
 at_exit do
   FileUtils.rm_rf(TEST_BUILD)
+  # an error that stopped the file early fails it: the checks after it never ran
+  $fails << "#{$!.class}: #{$!.message}" if $! && !$!.is_a?(SystemExit)
   puts $fails.empty? ? "all passed" : "#{$fails.size} failed"
   exit($fails.empty? ? 0 : 1)
 end

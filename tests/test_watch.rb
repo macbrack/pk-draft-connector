@@ -28,7 +28,7 @@ Box = Struct.new(:pokemon)
 Trainer = Struct.new(:name, :id, :party, :money, :badges) { def numbadges; 0; end }
 $Trainer = Trainer.new('Aby', 111, [Mon.new(:BULBASAUR, 10)], 500, [])
 Storage = Struct.new(:boxes)
-Global = Struct.new(:daycare, :challenge, :pokemonSelectionOriginalParty)
+Global = Struct.new(:daycare, :challenge, :pokemonSelectionOriginalParty, :pcItemStorage)
 GameSystem = Struct.new(:save_count)
 $PokemonStorage = Storage.new([Box.new([Mon.new(:RATTATA, 4), nil])])
 $PokemonGlobal = Global.new([[nil, 0], [nil, 0]])
@@ -82,10 +82,33 @@ LINK = { 'trainer' => 'Aby', 'code' => 'c0de' }
 look = -> { W.look(LINK, DraftGame.held) }
 events = -> { W.ledger['events'] }
 kinds = -> { events.().map { |e| e['k'] } }
-take = -> { out = events.().dup; W.acked(out.length, false, W.ledger); look.(); out }
+take = -> { out = events.().dup; W.acked(out.length, [], W.ledger); look.(); out }
 
 # ---- the first look ----
+$Trainer.party[0].iv = [1, 2, 3, 4, 5, 6]   # HP, Atk, Def, SpA, SpD, Spe, as calcStats reads them
+# the bag lists each item once in its pocket and counts it (pbQuantity); the PC's store keeps [item, count]
+bag_counts = { POTION: 3, REPEL: 0, TM01: 1 }
+$PokemonBag = Struct.new(:pockets).new([nil, %i[POTION REPEL], [], [:TM01]])
+$PokemonBag.define_singleton_method(:pbQuantity) { |item| bag_counts[item].to_i }
+PCItems = Struct.new(:items)
+$PokemonGlobal.pcItemStorage = PCItems.new([[:REVIVE, 2]])
 look.()
+base = W.ledger['baseline']
+party, boxed = base['mons']
+check("the first look takes the save's baseline: play time, money, badges, every Pokemon where it's kept",
+      base['t'] == 3600 && base['money'] == 500 && base['badges'].zero? && base['mons'].length == 2 &&
+      party['at'] == 'Party' && party['s'] == 'BULBASAUR' && party['l'] == 10 && boxed['at'] == 'Box 1' &&
+      boxed['s'] == 'RATTATA', base.inspect)
+check("each Pokemon in detail, IVs and EVs sent as HP, Atk, Def, SpA, SpD, Spe",
+      party['iv'] == [1, 2, 3, 4, 5, 6] && party['ev'] == [0] * 6 && party['egg'] == false && party['moves'] == [],
+      party.inspect)
+check("and the items: the bag's (none it has run out of) and the PC's",
+      base['items'] == { 'Bag' => [['POTION', 3], ['TM01', 1]], 'PC' => [['REVIVE', 2]] }, base['items'].inspect)
+check("the post carries it", W.payload[0]['baseline'] == base && W.payload[2].include?('baseline'))
+W.acked(0, %w[baseline], W.ledger)
+look.()
+check("until a post carrying it is accepted: then it's gone from the save", !W.ledger.key?('baseline') &&
+      !W.payload[0].key?('baseline'))
 first = take.()
 check("the first linked look takes what the save holds as known, and says so",
       first.map { |e| e['k'] } == ['start'] && first[0]['mons'] == 2 && first[0]['t'] == 3600)
@@ -257,15 +280,15 @@ saveNew
 check("saving changes the fingerprint, so the post after a save goes out", W.fingerprint != before)
 $DEBUG = debug_on
 W.files = { 'game' => 'abc', 'mods' => [['patch/Mods/aura.rb', '1-2']] }
-_, _, files, = W.payload
+files = W.payload[2].include?('files')
 check("the game's files ride on a post until one carrying them is accepted", files)
-W.acked(0, true, W.ledger)
-check("then not again this launch", !W.payload[2])
+W.acked(0, %w[files], W.ledger)
+check("then not again this launch", !W.payload[2].include?('files'))
 fp = W.fingerprint
 W.note('debug_menu', 'c' => 'open')
 check("something new changes the post's fingerprint", W.fingerprint != fp)
 fp = W.fingerprint
-W.acked(1, false, W.ledger)
+W.acked(1, [], W.ledger)
 look.()
 check("and its acceptance doesn't (no second post for nothing)", W.fingerprint == fp && events.().empty?)
 
@@ -275,6 +298,12 @@ before = W.ledger
 W.look({ 'trainer' => 'Aby', 'draft' => 'draft2', 'code' => 'other' }, DraftGame.held)
 check("linking the save to another draft starts a fresh record",
       W.ledger.equal?(before) && kinds.() == ['start'] && W.ledger['link'] == %w[Aby draft2])
+check("with a baseline of its own for that draft", W.ledger['baseline'].is_a?(Hash))
+DraftGame.define_singleton_method(:places) { raise 'no boxes' }
+W.ledger.delete('start')
+W.look({ 'trainer' => 'Aby', 'draft' => 'draft2', 'code' => 'other' }, DraftGame.held)
+check("a baseline that can't be read is left out, and the watch carries on", !W.off &&
+      W.ledger['baseline'].nil? && W.ledger['start'])
 
 # ---- never into the game ----
 DraftGame.define_singleton_method(:mon_id) { |_| raise 'boom' }
