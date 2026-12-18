@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.13.0 - 2026-12-18
+- Reborn fair play: each battle where you took the Shift style's free switch (changing Pokemon as the foe sends in its next one) is reported, with how many. A switch on your own turn isn't one.
+
 ## 1.12.0 - 2026-12-18
 - When your draft requires the newest connector, the game tells you as soon as a new one is out, and an hour later your Pokémon can't battle until you install it. `/connector` in Discord gets it.
 
