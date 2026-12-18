@@ -48,17 +48,20 @@ module DraftRoster
       if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
         @roster_id = id
         @bits = id ? load_cache(id) : nil
+        DraftUpdate.load(id)
         @next_read = 0
       end
       return if id.nil? || busy? || now < @next_read
       @next_read = now + RETRY_AFTER   # until this read succeeds
       url = "#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}"
       @thread = Thread.new do
-        text = fetch(url)
+        body = DraftHTTP.get(url).to_s
+        text = content(body)
         bits = parse(text)
         if bits && @roster_id == id
           @bits = bits
           save_cache(id, text)
+          DraftUpdate.read(id, body)   # the draft's required connector, beside the roster (core/update.rb)
           @next_read = now + READ_EVERY
         end
       end
@@ -85,6 +88,25 @@ module DraftRoster
       blocking? && !DraftGame.other_character?
     end
 
+    # Whether battles keep anyone out right now: the draft in force, or this connector out of date past its hour
+    # (core/update.rb), while the player is playing as themselves.
+    def keeping?
+      (blocking? || DraftUpdate.locked?) && !DraftGame.other_character?
+    end
+
+    # Whether the player's own Pokemon of this species may battle: drafted, and nothing waits on an update.
+    def battles?(dexnum)
+      !DraftUpdate.locked? && drafted?(dexnum)
+    end
+
+    # Why a battle was lost at once with nobody to send out.
+    def nobody_message
+      need = DraftUpdate.need   # read once: the roster thread can replace it meanwhile
+      now = Time.now.to_i
+      return DraftUpdate.message(now, need) if DraftUpdate.locked?(now, need)
+      _INTL("{1} has no drafted Pokémon that can battle!", $Trainer.name)
+    end
+
     # The bitset of a roster message's content, nil for anything else (an old or unknown format keeps the last).
     def parse(text)
       return nil unless text.is_a?(String) && text.start_with?(PREFIX)
@@ -93,9 +115,9 @@ module DraftRoster
       b64.tr('-_', '+/').unpack1('m')
     end
 
-    # The roster message's content (Discord answers the message as JSON), or nil. Background thread only.
-    def fetch(url)
-      m = DraftHTTP.get(url).to_s.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)"/)
+    # The roster message's content from Discord's answer (the message as JSON), or nil.
+    def content(body)
+      m = body.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)"/)
       m && m[1].gsub(/\\(.)/, '\1')
     end
 

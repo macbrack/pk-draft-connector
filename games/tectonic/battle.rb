@@ -18,9 +18,9 @@ module DraftRoster
   class << self
     # Marks the player's own undrafted Pokemon in this battle's party; returns the ones it marked.
     def block(party)
-      return [] if !in_force? || $Trainer.nil? || !party.is_a?(Array)
+      return [] if !keeping? || $Trainer.nil? || !party.is_a?(Array)
       own($Trainer.party).select do |p|
-        next false if p.egg? || !party.any? { |q| q.equal?(p) } || drafted?(DraftGame.species_number(p.species))
+        next false if p.egg? || !party.any? { |q| q.equal?(p) } || battles?(DraftGame.species_number(p.species))
         p.draft_blocked = true
       end
     end
@@ -72,12 +72,13 @@ module DraftRoster
     def pbStartBattle
       marked = DraftRoster.linked?(self) ? [] : DraftRoster.block(@party1)
       if DraftRoster.nobody_left?(marked)
-        pbMessage(_INTL("{1} has no drafted Pokémon that can battle!", $Trainer.name))
+        pbMessage(DraftRoster.nobody_message)
         return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
       end
       super
     ensure
       DraftRoster.unblock(marked) if marked
+      DraftUpdate.battled
     end
 
     # Says why, where the game would otherwise say "...has no energy left to battle!".

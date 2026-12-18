@@ -145,6 +145,20 @@ R.bits = roster([19])
 check("an online battle against another player blocks nothing (both games must play it the same)",
       PokeBattle_Battle.new($Trainer.party, online: true).tap(&:pbStartBattle).count == 3)
 
+# A draft requiring a newer connector, past its hour (core/update.rb): every Pokemon of the player's kept out
+was = DraftGame.method(:connector_version)
+DraftGame.define_singleton_method(:connector_version) { '1.11.0' }
+DraftUpdate.need = ['1.12.0', 0]
+R.bits = roster([])
+$said.clear
+check("an out-of-date connector past its hour loses the battle at once, saying why",
+      PokeBattle_Battle.new($Trainer.party).pbStartBattle == 2 && $said.last.to_s.include?('1.12.0'))
+check("an online battle against another player still blocks nothing",
+      PokeBattle_Battle.new($Trainer.party, online: true).tap(&:pbStartBattle).count == 3)
+DraftUpdate.need = nil
+DraftGame.define_singleton_method(:connector_version, was)
+R.bits = roster([19])
+
 loadTrainerCard('Ame', 0, 18)
 check("nothing is blocked while the player is someone else",
       PokeBattle_Battle.new($Trainer.party).tap(&:pbStartBattle).count == 3)
