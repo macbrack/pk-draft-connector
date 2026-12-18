@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 - 2026-12-18
+- Draft Checks has a new choice, Red X: instead of gold checks on your drafted Pokémon, the ones you can't use get a red X in the PC and summary, and catchable wild Pokémon you didn't draft get an UNDRAFTED banner (Tectonic: a red X after the level). A Both choice shows checks and red X's together. Checks stay the default. In Rejuvenation it's the PC box menu's Draft Marks command.
+
 ## 1.2.0 - 2026-12-11
 - Pokemon Reborn (Episode 19.5, with or without AllGen): box and trainer card sync, battle blocking of undrafted Pokemon and draft marks. Unzip `draft-connector-reborn.zip` into Reborn's folder (next to `Game.exe`). Turn the gold checks off in Options, Draft Checks. Online battles block nothing.
 
