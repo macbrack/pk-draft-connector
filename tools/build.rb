@@ -94,7 +94,7 @@ end
 
 # The release notes: the version's CHANGELOG section, then how to install each game's zip.
 def notes_for(version)
-  lines = File.readlines(File.join(ROOT, 'CHANGELOG.md'), chomp: true)
+  lines = File.readlines(File.join(ROOT, 'CHANGELOG.md'), chomp: true, encoding: 'utf-8')
   start = lines.index { |l| l.match?(/\A##\s+v?#{Regexp.escape(version)}(\s|\z)/) }
   abort_with("CHANGELOG.md has no '## #{version}' section; the release writes it from changes/") unless start
   text = lines[(start + 1)..].take_while { |l| !l.start_with?('## ') }.join("\n").strip

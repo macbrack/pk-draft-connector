@@ -39,6 +39,13 @@ module DraftGame
       got ? got.each_index.select { |i| got[i] } : []
     end
 
+    # Whether the player has beaten the Champion: the Hall of Fame entry the win makes (Scripts/HallOfFame.rb counts
+    # them in hallOfFameLastNumber, which only grows).
+    def champion?
+      global = $PokemonGlobal
+      global.respond_to?(:hallOfFameLastNumber) && global.hallOfFameLastNumber.to_i > 0
+    end
+
     # The file the trainer card draws the player with, nil when the engine has none.
     def sprite_file
       return nil unless respond_to?(:pbPlayerSpriteFile, true) && $Trainer.respond_to?(:trainertype)

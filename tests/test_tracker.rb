@@ -227,6 +227,14 @@ Dir.mktmpdir do |dir|
     card = posts.length == n + 4 && JSON.parse(Zlib.gunzip(posts[-1][1]))["card"]
     check("a sprite that isn't a PNG is left out, and the card still goes", card && !card.key?("sprite") &&
            card["badges"] == [0, 1, 2, 3, 4], card.to_s)
+    check("no champion mark before the Champion is beaten", !card.key?("champion"))
+    $PokemonGlobal = Struct.new(:hallOfFameLastNumber, :draft_checks_hidden, :draft_marks_style).new(1)
+    look.(5500); look.(5503)
+    card = posts.length == n + 5 && JSON.parse(Zlib.gunzip(posts[-1][1]))["card"]
+    check("beating the Champion (a Hall of Fame entry) is sent on its own, as true", card && card["champion"] == true,
+          card.to_s)
+    look.(5600); look.(5603)
+    check("and only once", posts.length == n + 5)
   end
 end
 
