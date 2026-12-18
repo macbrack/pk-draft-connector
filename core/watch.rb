@@ -33,6 +33,7 @@ module DraftWatch
   @files_sent = false
   @acked = 0                 # events the last accepted post carried, trimmed on the next look
   @baseline_acked = false    # the last accepted post carried the save's baseline: dropped on the next look
+  @urgent = false            # something an admin should hear of at once was noted since the last look
 
   class << self
     attr_accessor :off, :files
@@ -86,6 +87,7 @@ module DraftWatch
       return nil if led.nil?
       # every event has an id, so the bot can tell one sent again (the save it waited in loaded again) from a new one
       event = { 'k' => kind, 't' => DraftGame.play_time.to_i, 'i' => rand(2**32).to_s(16) }.merge(fields)
+      @urgent = true if urgent_kind?(kind, fields)
       led['events'] << event
       led['serial'] += 1
       if led['events'].length > KEEP
@@ -95,6 +97,18 @@ module DraftWatch
       event
     rescue StandardError => e
       fault(e)
+    end
+
+    # Everything but play's own: a Pokemon caught, gifted or got from one of the game's characters, and such a trade.
+    def urgent_kind?(kind, fields)
+      !(kind == 'new' && %w[game trade].include?(fields['o'])) && !(kind == 'trade' && !fields['online'])
+    end
+
+    # Whether something urgent was noted since this was last asked (DraftTracker posts it without waiting).
+    def urgent?
+      was = @urgent
+      @urgent = false
+      was
     end
 
     # Guards a hook: a fault switches the watch off for this session and never reaches the game.
@@ -349,6 +363,7 @@ module DraftWatch
     ensure
       after = holdings if before
       guard { opened.merge!(holdings_changed(before, after)) } if after
+      DraftTracker.now if opened
     end
 
     # The money, badges and items (each item's count, the bag and the PC together), to see what the debug menu
@@ -384,6 +399,7 @@ module DraftWatch
         changed = before ? (before.keys | after.keys).reject { |k| before[k] == after[k] } : []
         note('debug_pokemon', mon_fields(pkmn).merge('c' => changed.map { |k| k.to_s.delete('@') }))
       end
+      DraftTracker.now
     end
 
     # A trade of the party's Pokemon at `index`, with an in-game character or (online) another player's game.

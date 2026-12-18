@@ -83,6 +83,10 @@ class PokeBattle_Battle
 end
 Foe = Struct.new(:name) { def fullname; "Gym Leader #{name}"; end }
 
+# The tracker's post-now (core/tracker.rb), counted: the debug menu and screen ask for one as they close.
+$posts_now = 0
+DraftTracker.define_singleton_method(:now) { $posts_now += 1 }
+
 LINK = { 'trainer' => 'Aby', 'code' => 'c0de' }
 look = -> { W.look(LINK, DraftGame.held) }
 events = -> { W.ledger['events'] }
@@ -121,14 +125,19 @@ look.()
 check("honest play with nothing new reports nothing", events.().empty?)
 
 # ---- Pokemon from nowhere ----
+W.urgent?   # what came before is done with
 caught = Mon.new(:RATTATA, 5)
 $Trainer.party << caught
 look.()
 e = take.()
 check("a Pokemon made in play is new, from the game", e.length == 1 && e[0]['k'] == 'new' && e[0]['o'] == 'game' &&
       e[0]['s'] == 'RATTATA' && e[0]['d'] == 19, e.inspect)
+check("and is nothing urgent: it rides the next routine post", !W.urgent?)
+
 
 pbDebugMenu
+check("closing the debug menu posts at once", $posts_now == 1)
+check("and what it noted is urgent, once", W.urgent? && !W.urgent?)
 look.()
 e = take.()
 check("the debug menu is reported as opened, with the command chosen",
@@ -156,9 +165,11 @@ e = take.()
 check("the debug screen is reported with what it changed", e.length == 1 && e[0]['k'] == 'debug_pokemon' &&
       e[0]['c'] == ['iv'] && e[0]['s'] == 'RATTATA', e.inspect)
 
+asked = $posts_now
 $ev_edit = true
 pbPokemonDebug(nil, caught)
 $ev_edit = false
+check("closing a Pokemon's debug screen posts at once", $posts_now == asked + 1)
 look.()
 e = take.()
 check("an EV set in place (Reborn's EV/IV screen) is reported as changed", e.map { |x| x['c'] } == [['ev']], e.inspect)
