@@ -36,6 +36,11 @@ module DraftGame
       name.nil? || name == false ? nil : name.to_s
     end
 
+    # Its big fights are its gyms (and a Champion, should it gain one): nothing else to report.
+    def big_fight?(_vs)
+      false
+    end
+
     def code_names(pw)
       main = pw.respond_to?(:password) ? pw.password : pw.respond_to?(:name) ? pw.name : nil
       aliases = pw.respond_to?(:aliases) ? Array(pw.aliases) : []

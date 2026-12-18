@@ -1,13 +1,28 @@
-# Fair play in Pokemon Reborn: its codes and its online trades (the rest is the engine's, games/rebornverse/watch.rb).
+# Fair play in Pokemon Reborn: its difficulty, its codes, its big fights and its online trades (the rest is the
+# engine's, games/rebornverse/watch.rb).
 #
-# Reborn has no difficulty setting: its passwords (codes, Scripts/Reborn/RebornScripts.rb's PASSWORD_HASH, which the
-# AllGen mod adds to) set it, each a game switch that's on while the code is. Several names can share a switch
+# The difficulty is the AllGen mod's Battle Mode (patch/Mods/AllGen Reborn.rb: Options > Battle Mode, kept in the
+# game's options as $Settings.battleMode, 0 Reborn, 1 AllGen, 2 AnyGo, and copied into switches 3002-3004 as a save
+# loads); Reborn alone has none. Its passwords (codes, Scripts/Reborn/RebornScripts.rb's PASSWORD_HASH, which the
+# AllGen mod adds to) are each a game switch that's on while the code is. Several names can share a switch
 # ("doublemoney", "moneybags" and "richboy" are one code), so each code is sent as every name it has. A pack
 # ("qol", "easymode") turns on its codes one by one, so only those are sent as codes, and the packs are sent apart.
 module DraftGame
+  BATTLE_MODES = %w[Reborn AllGen AnyGo].freeze
+  BIG_FIGHTS = [].freeze   # each as the battle names its opponent (opponent_of)
+
   class << self
     def fair_settings
-      { 'difficulty' => nil, 'codes' => code_groups.select { |sw, _| $game_switches && $game_switches[sw] }.map { |_, names| names } }
+      { 'difficulty' => battle_mode, 'codes' => code_groups.select { |sw, _| $game_switches && $game_switches[sw] }.map { |_, names| names } }
+    end
+
+    def battle_mode
+      $Settings.respond_to?(:battleMode) ? BATTLE_MODES.fetch($Settings.battleMode.to_i, nil) : nil
+    end
+
+    # Its big fights besides gyms, the Elite Four and the Champion.
+    def big_fight?(vs)
+      BIG_FIGHTS.include?(vs)
     end
 
     # Its packs (BULK_PASSWORDS: "qol" turns on hardcap, easyhms...) by name, each with the codes it turns on that the
