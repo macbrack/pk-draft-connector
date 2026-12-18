@@ -259,6 +259,16 @@ e = take.()
 check("a wild battle between doesn't lose the gym it follows", e.map { |x| [x['kind'], x['vs'], x['badge']] } ==
       [['gym', 'Gym Leader Shade', 5]], e.inspect)
 
+PokeBattle_Battle.new([Foe.new('Serra')], []).pbStartBattle
+saveNew
+other = Marshal.load($saves.last)
+other[0].badges[6] = true   # another save, further along in badges but with less play
+$t -= 100
+load_save(Marshal.dump(other))
+look.()
+check("a battle won in one save is never a gym in another save loaded after it", kinds.().none?('win'),
+      events.().inspect)
+take.()
 PokeBattle_Battle.new([Foe.new('Heather', 'Elite Four Wind Maiden')], []).pbStartBattle
 PokeBattle_Battle.new([Foe.new('Ame', 'Reborn Champion')], []).pbStartBattle
 e = take.()

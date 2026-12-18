@@ -263,7 +263,7 @@ module DraftWatch
     def badge_won
       won = @won
       return if won.nil?
-      return @won = nil if DraftGame.play_time.to_i - won['t'] > BADGE_AFTER
+      return @won = nil unless (DraftGame.play_time.to_i - won['t']).between?(0, BADGE_AFTER)
       got = DraftGame.badges - won['badges']
       return if got.empty?
       @won = nil
@@ -306,6 +306,7 @@ module DraftWatch
     # the game. A game update may convert what a save holds as it loads, so the Pokemon are only compared when the
     # save was written by the same version of the game.
     def loaded
+      @won = nil   # a battle won in the save played before isn't this one's
       guard do
         led = ledger
         next if led.nil? || !led['saved'].is_a?(Array)
