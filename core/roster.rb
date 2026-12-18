@@ -101,7 +101,9 @@ module DraftRoster
 
     # Why a battle was lost at once with nobody to send out.
     def nobody_message
-      return DraftUpdate.message if DraftUpdate.locked?
+      need = DraftUpdate.need   # read once: the roster thread can replace it meanwhile
+      now = Time.now.to_i
+      return DraftUpdate.message(now, need) if DraftUpdate.locked?(now, need)
       _INTL("{1} has no drafted Pokémon that can battle!", $Trainer.name)
     end
 

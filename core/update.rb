@@ -50,17 +50,17 @@ module DraftUpdate
       @told_locked = false
     end
 
-    # Whether this connector is older than the one the draft requires. A build without a release version (a test
-    # build) never is.
-    def outdated?
-      return false if @need.nil?
+    # Whether this connector is older than the one the draft requires (`need`, read once: the roster thread can
+    # replace @need at any moment). A build without a release version (a test build) never is.
+    def outdated?(need = @need)
+      return false if need.nil?
       have = version(DraftGame.connector_version)
-      !have.nil? && (have <=> version(@need[0])) == -1
+      !have.nil? && (have <=> version(need[0])) == -1
     end
 
     # Whether the hour to update is up: the player's own Pokemon can't battle.
-    def locked?(now = Time.now.to_i)
-      outdated? && now >= @need[1]
+    def locked?(now = Time.now.to_i, need = @need)
+      outdated?(need) && now >= need[1]
     end
 
     def version(text)
@@ -69,14 +69,15 @@ module DraftUpdate
     end
 
     # What the player is told: before the hour is up, how long they have; after, that battles wait for it.
-    def message(now = Time.now.to_i)
-      if locked?(now)
+    def message(now = Time.now.to_i, need = @need)
+      return '' if need.nil?
+      if locked?(now, need)
         _INTL("Your Pokémon can't battle until you update the Pokémon Draft Connector to {1}. Get it with " \
-              "/connector in Discord.", @need[0])
+              "/connector in Discord.", need[0])
       else
-        mins = [(@need[1] - now + 59) / 60, 1].max
+        mins = [(need[1] - now + 59) / 60, 1].max
         _INTL("Pokémon Draft Connector {1} is out. Update within {2} minutes, or your Pokémon can't battle until " \
-              "you do. Get it with /connector in Discord.", @need[0], mins)
+              "you do. Get it with /connector in Discord.", need[0], mins)
       end
     end
 
@@ -92,13 +93,15 @@ module DraftUpdate
       @frames += 1
       return if @frames < CHECK_EVERY
       @frames = 0
-      return unless outdated?
-      locked = locked?
+      need = @need
+      return unless outdated?(need)
+      now = Time.now.to_i
+      locked = locked?(now, need)
       @due = true if locked && !@told_locked
       return unless @due && quiet?
       @due = false
       @told_locked = locked
-      say(message)
+      say(message(now, need))
     rescue StandardError => e
       @off = true   # a fault must never stop the game: switch off for this session, so it never raises twice
       echoln("Draft update switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)

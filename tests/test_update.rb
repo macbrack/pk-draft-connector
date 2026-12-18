@@ -34,6 +34,8 @@ check("the player is told how long they have, then why they can't battle",
       U.message(4000).include?("Update within 17 minutes") && U.message(5000).include?("can't battle until you update"))
 U.need = nil
 check("no requirement: nothing to do", !U.outdated? && !U.locked?(9_999_999_999))
+check("a requirement dropped mid-battle (the roster thread) never raises",
+      !U.locked?(5000, nil) && U.message(5000, nil) == "")
 
 # Battles, once the hour is up: the player's own Pokemon all kept out, drafted or not, with the reason.
 Mon = Struct.new(:dexnum, :hp, :egg) do
