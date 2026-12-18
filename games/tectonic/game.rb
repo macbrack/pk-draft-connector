@@ -87,3 +87,21 @@ module DraftGame
     end
   end
 end
+
+# The player saving claims a waiting link for the playthrough they saved (DraftTracker.saved). Every save goes
+# through Game.save (the save screen, the auto save, Battle Frontier challenges), which answers whether it saved.
+module DraftGame
+  module SaveHook
+    def save(*args, **opts)
+      saved = super
+      DraftTracker.saved if saved
+      saved
+    end
+  end
+end
+
+module Game
+  class << self
+    prepend DraftGame::SaveHook
+  end
+end

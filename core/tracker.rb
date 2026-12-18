@@ -3,11 +3,12 @@
 #
 # Off unless the game folder (next to the .exe) has a link file the bot's `/gamelink` hands out
 # (`draft_link*.json`: {"webhook": "...", "trainer": "...", "code": "..."}). The webhook URL is a secret, so it
-# only ever lives in that file, never in this repo. A link belongs to one playthrough: the first save loaded after
-# a new link file arrives claims it by its trainer ID (fixed at new game, shared by every save of that run), noted
-# in `draft_claims.txt`; any other save in the folder sends nothing. Several link files can sit side by side (two
-# players, or one in two drafts), each claimed by its own save. A new /gamelink has a new code, so it's free to
-# be claimed again.
+# only ever lives in that file, never in this repo. A link belongs to one playthrough: the first time the player
+# saves after a new link file arrives, the playthrough they saved claims it by its trainer ID (fixed at new game,
+# shared by every save of that run), noted in `draft_claims.txt`. Saving, not loading, so a player with many saves
+# can look through them without one taking the link. Until then, and in any other playthrough, nothing is sent.
+# Several link files can sit side by side (two players, or one in two drafts), each claimed by its own save. A new
+# /gamelink has a new code, so it waits for a save again. Each game's adapter calls `saved` after a save succeeds.
 #
 # What the game holds comes from its adapter (DraftGame, one per game): the party and boxes, the badges and the
 # trainer card as the game draws it, for the bot's Trainer info and its badge level cap.
@@ -32,6 +33,7 @@ module DraftTracker
   @last_post = 0
   @thread = nil
   @link = nil
+  @session_claims = {}       # claims taken this session, kept for when draft_claims.txt can't be written
 
   class << self
     attr_accessor :sent, :pending, :last_post, :thread, :off
@@ -78,9 +80,23 @@ module DraftTracker
       stamp = [id, files.map { |f| [f, mtime(f)] }, mtime(CLAIMS_FILE)]
       return @link if stamp == @link_stamp
       @link_stamp = stamp
-      found = id.nil? ? nil : claim(id, current(files.map { |f| read_link(f) }.compact))
+      found = id.nil? ? nil : claim(id, links(files))
       @sent = nil unless found == @link
       @link = found
+    end
+
+    # The player just saved: the playthrough they saved claims the newest link file nobody has claimed, if it has
+    # none yet. The next look sends with it. Runs on the game's thread right after the save, so it never raises.
+    def saved
+      id = DraftGame.player_id
+      claim(id, links, true) unless id.nil?
+      @link_stamp = nil
+    rescue StandardError
+      nil
+    end
+
+    def links(files = Dir.glob(LINK_FILES).sort)
+      current(files.map { |f| read_link(f) }.compact)
     end
 
     # The newest link file of each trainer in each draft: a new /gamelink makes the older ones dead, whatever their
@@ -89,15 +105,16 @@ module DraftTracker
       links.group_by { |l| [l['trainer'], l['draft'] || 'live'] }.values.map { |same| same.max_by { |l| l['mtime'] } }
     end
 
-    # This playthrough's link: the one it claimed, else the newest link file no save has claimed (claimed now).
-    # Claims of links whose files are gone are dropped.
-    def claim(id, links)
-      claims = read_claims.select { |code, _| links.any? { |l| l['code'] == code } }
+    # This playthrough's link: the one it claimed, else, right after a save (`take`), the newest link file no save
+    # has claimed (claimed now). Claims of links whose files are gone are dropped.
+    def claim(id, links, take = false)
+      claims = @session_claims.merge(read_claims).select { |code, _| links.any? { |l| l['code'] == code } }
       mine = links.find { |l| claims[l['code']] == id }
-      return mine if mine
+      return mine if mine || !take
       mine = links.reject { |l| claims.key?(l['code']) }.max_by { |l| l['mtime'] }
       return nil if mine.nil?
       claims[mine['code']] = id
+      @session_claims[mine['code']] = id
       write_claims(claims)
       mine
     end
@@ -116,7 +133,7 @@ module DraftTracker
       File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length == 2 && l[1].match?(/\A\d+\z/) }
           .to_h { |code, id| [code, id.to_i] }
     rescue StandardError
-      {}   # unreadable: claims start again, and the next save loaded claims afresh
+      {}   # unreadable: claims start again, and the next save claims afresh
     end
 
     def write_claims(claims)

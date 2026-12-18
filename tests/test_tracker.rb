@@ -28,6 +28,10 @@ Dir.mktmpdir do |dir|
     check("no link file, no post", posts.empty?)
 
     File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "c0de"}')
+    look.(1004); look.(1005)
+    check("a new link file waits for the player to save", posts.empty? && !File.exist?(T::CLAIMS_FILE))
+    T.saved
+    check("saving claims it for the playthrough saved", File.read(T::CLAIMS_FILE) == "c0de 111\n")
     look.(1006)
     check("a change waits one more look to hold still", posts.empty?)
     look.(1009)
@@ -69,14 +73,17 @@ Dir.mktmpdir do |dir|
     File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/2/y", "trainer": "Aby", "code": "n3w"}')
     File.utime(Time.now, Time.now + 5, LINK)   # a newer file, even within the same second
     look.(1300); look.(1303)
-    check("a new link file takes over without a restart", posts.length == 5 && posts[4][0].include?("/2/y") &&
+    check("a new /gamelink waits for a save too", posts.length == 4)
+    T.saved
+    look.(1310); look.(1313)
+    check("then takes over without a restart", posts.length == 5 && posts[4][0].include?("/2/y") &&
            JSON.parse(Zlib.gunzip(posts[4][1]))["code"] == "n3w")
     File.delete(LINK)
     $Trainer.party[0].level = 14
     look.(1400); look.(1403)
     check("a removed link file stops sending", posts.length == 5)
 
-    # One link per playthrough (its trainer ID): the first save loaded after a link file arrives claims it.
+    # One link per playthrough (its trainer ID): the first playthrough saved after a link file arrives claims it.
     link_file = ->(file, hook, code, age, trainer = 'Aby') do
       File.write(file, %({"webhook": "https://discord.com/api/webhooks/#{hook}", "trainer": "#{trainer}", "code": "#{code}"}))
       File.utime(Time.now, Time.now + age, file)
@@ -84,13 +91,22 @@ Dir.mktmpdir do |dir|
     sends = ->(now) { n = posts.length; look.(now); look.(now + 3); posts[n..].map { |p| JSON.parse(Zlib.gunzip(p[1]))["code"] } }
     link_file.('draft_link-Aby.json', '3/z', 'run1', 10)
     $Trainer.party[0].level = 15
+    $Trainer.id = 222   # another save in the same folder, another playthrough: loaded, looked at, never saved
+    check("loading a save without saving sends nothing", sends.(1450) == [] && T.link.nil?)
+    $Trainer.id = 111
+    T.saved
     check("a link file named for its trainer works too", sends.(1500) == ['run1'])
-    check("and the save that's loaded claims it", File.read(T::CLAIMS_FILE) == "run1 111\n")
-    $Trainer.id = 222   # another save in the same folder, another playthrough
+    check("and the playthrough saved claims it", File.read(T::CLAIMS_FILE) == "run1 111\n")
+    T.saved
+    check("saving again changes nothing", File.read(T::CLAIMS_FILE) == "run1 111\n")
+    $Trainer.id = 222
     $Trainer.party[0].level = 16
-    check("another playthrough's save sends nothing", sends.(1600) == [] && T.link.nil?)
+    T.saved
+    check("another playthrough's save sends nothing, even saved", sends.(1600) == [] && T.link.nil?)
     link_file.('draft_link-Duckie.json', '4/w', 'run2', 20, 'Duckie')   # a second player on this PC
-    check("a second link file is claimed by the save loaded next", sends.(1700) == ['run2'] &&
+    check("a second link file waits for a save", sends.(1650) == [])
+    T.saved
+    check("and is claimed by the playthrough saved next", sends.(1700) == ['run2'] &&
            File.read(T::CLAIMS_FILE).lines.sort == ["run1 111\n", "run2 222\n"])
     $Trainer.id = 111
     check("each save sends with its own link", sends.(1800) == ['run1'])
@@ -98,12 +114,14 @@ Dir.mktmpdir do |dir|
     $Trainer.party[0].level = 17
     check("a third playthrough sends nothing", sends.(1900) == [])
     link_file.('draft_link-Aby.json', '3/z', 'run1b', 30)   # a new /gamelink: a new code, free to claim again
-    check("a new /gamelink moves the link to the save loaded next", sends.(2000) == ['run1b'] &&
+    T.saved
+    check("a new /gamelink moves the link to the playthrough saved next", sends.(2000) == ['run1b'] &&
            File.read(T::CLAIMS_FILE).lines.sort == ["run1b 333\n", "run2 222\n"])
     $Trainer.id = 111
     $Trainer.party[0].level = 18
     check("and the old playthrough no longer sends", sends.(2100) == [])
     T.instance_variable_set(:@link_stamp, nil)   # a restart: the claims come back from the file
+    T.instance_variable_set(:@session_claims, {})
     $Trainer.id = 222
     check("claims last across restarts", T.link && T.link['code'] == 'run2')
     $game_switches[:NotPlayerCharacter] = true   # a character switch: the player's own ID is in PlayerDataBackup
@@ -117,20 +135,49 @@ Dir.mktmpdir do |dir|
     File.delete(T::CLAIMS_FILE)
     $Trainer.id = 111
     link_file.(LINK, '5/v', 'old', 40)
+    T.saved
     check("an upgraded single save claims its old draft_link.json", T.link && T.link['code'] == 'old')
     link_file.('draft_link-aby.json', '5/v', 'new', 50)
+    T.saved
     check("a newer link for the same trainer replaces it, whatever its name", T.link && T.link['code'] == 'new' &&
            File.read(T::CLAIMS_FILE) == "new 111\n")
     File.write('draft_link-aby (1).json', %({"webhook": "https://discord.com/api/webhooks/5/v", "trainer": "Aby", ) +
                %("code": "newer", "draft": "live"}))
     File.utime(Time.now, Time.now + 60, 'draft_link-aby (1).json')
+    T.saved
     check("a browser's renamed copy counts as the newest", T.link && T.link['code'] == 'newer')
     File.binwrite('draft_link-junk.json', "\xFF\xFE\"\x00w\x00\x80\x81".b)
     File.utime(Time.now, Time.now + 70, 'draft_link-junk.json')
     check("a file that isn't text is skipped, never a fault", T.link && T.link['code'] == 'newer')
     File.binwrite(T::CLAIMS_FILE, "\xFF\xFE\x80".b)
     T.instance_variable_set(:@link_stamp, nil)
-    check("and so is an unreadable claims file", T.link && T.link['code'] == 'newer')
+    check("an unreadable claims file is no fault: this session's claim holds", T.link && T.link['code'] == 'newer')
+    T.instance_variable_set(:@session_claims, {})   # a restart
+    T.instance_variable_set(:@link_stamp, nil)
+    check("after a restart the link waits for a save again", T.link.nil?)
+    T.saved
+    check("and the next save claims it afresh", T.link && T.link['code'] == 'newer')
+  end
+end
+
+# A game folder the player can't write to (draft_claims.txt fails): the claim a save takes holds for the session.
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    T.instance_variable_set(:@link_stamp, nil)
+    T.instance_variable_set(:@session_claims, {})
+    T.singleton_class.send(:alias_method, :__write_claims, :write_claims)
+    T.define_singleton_method(:write_claims) { |_| nil }   # what a failed write leaves: no file
+    File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/7/t", "trainer": "Aby", "code": "ro"}')
+    $Trainer.party[0].level = 19
+    T.saved
+    n = posts.length
+    look.(4000); look.(4003)
+    check("a read-only folder still sends once saved", !File.exist?(T::CLAIMS_FILE) && posts.length == n + 1 &&
+           JSON.parse(Zlib.gunzip(posts[-1][1]))["code"] == "ro")
+    $Trainer.id = 222
+    check("and only for the playthrough saved", T.link.nil?)
+    $Trainer.id = 111
+    T.singleton_class.send(:alias_method, :write_claims, :__write_claims)
   end
 end
 
@@ -141,6 +188,7 @@ Dir.mktmpdir do |dir|
   Dir.chdir(dir) do
     T.instance_variable_set(:@link_stamp, nil)
     File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/6/u", "trainer": "Aby", "code": "card"}')
+    T.saved
     n = posts.length
     look.(5000); look.(5003)
     check("the card's badges are sent", posts.length == n + 1 &&
@@ -194,3 +242,7 @@ T.singleton_class.send(:define_method, :look) { |*a| looks += 1; raise NoMethodE
 (T::CHECK_EVERY * 3).times { scene.update }
 check("a tracker fault switches it off instead of stopping the game", T.off && looks == 3 && scene.ran == T::CHECK_EVERY * 5)
 
+
+# Saving claims the link (Scripts/SaveLoad.rb: the top-level pbSave, true once the file is written).
+def pbSave(safesave = false) $save_works end
+check_save_claims("A Rejuvenation save") { |works| $save_works = works; pbSave }
