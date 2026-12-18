@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.13.1 - 2026-12-18
+- Reborn: fixed the "stack level too deep" crash when opening the Options screen with AllGen's Split Mega and Gigantamax mod installed.
+
 ## 1.13.0 - 2026-12-18
 - Reborn fair play: each battle where you took the Shift style's free switch (changing Pokemon as the foe sends in its next one) is reported, with how many. A switch on your own turn isn't one.
 
