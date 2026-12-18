@@ -27,6 +27,29 @@ if ARGV[0] == 'rejuvenation'
   check("Rejuvenation: Intense", DraftGame.fair_settings['difficulty'] == 'Intense')
   check("Rejuvenation: the game's version is GAME_VERSION",
         (Object.const_set(:GAME_VERSION, '13.5.0') && DraftGame.game_version) == '13.5.0')
+  # Scripts/Options.rb: the Battle Style goes with the difficulty, as Reborn's does.
+  $Settings = Struct.new(:battlestyle).new(1)
+  check("Rejuvenation: the Battle Style with the difficulty", DraftGame.fair_settings['difficulty'] == 'Intense (Set)')
+  $Settings.battlestyle = 0
+  check("Rejuvenation: Shift", DraftGame.fair_settings['difficulty'] == 'Intense (Shift)')
+  # Battle.rb: pbSwitch's Shift offer and a forced replacement both pick through pbSwitchInBetween.
+  class PokeBattle_Battle
+    attr_accessor :shiftStyle
+    def pbSwitchInBetween(indices, lax, cancancel, agent) { indices[0] => $pick } end
+  end
+  b = PokeBattle_Battle.new
+  b.shiftStyle = true
+  counted = -> { DraftWatch.instance_variable_get(:@switches) }
+  DraftWatch.instance_variable_set(:@switches, 0)
+  $pick = 2
+  b.pbSwitchInBetween([0], true, false, :Replacement)   # a forced replacement
+  b.pbSwitchInBetween([0], false, true, :Switch)         # a switch on the player's turn
+  $pick = -1
+  b.pbSwitchInBetween([0], true, true, :Replacement)    # offered, then cancelled
+  check("Rejuvenation: only a free switch taken counts", counted.().zero?, counted.().inspect)
+  $pick = 3
+  b.pbSwitchInBetween([0], true, true, :Replacement)
+  check("Rejuvenation: Shift's free switch", counted.() == 1, counted.().inspect)
   exit
 elsif ARGV[0] == 'tectonic'
   require_relative 'support/tectonic'

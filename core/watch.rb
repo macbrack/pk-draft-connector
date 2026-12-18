@@ -11,6 +11,8 @@
 #   Pokemon the player already has is a duplicate. Evolution's own copy (Shedinja) is stamped as made in play.
 # - Settings: the game's difficulty and every code (password) that's on, each time, and the first battle after any
 #   of them changed, with the settings it was fought under.
+# - Free switches: each battle in which the player took the Shift style's free switch (the offer to change Pokemon
+#   as the foe sends in its next one), with how many; a switch on the player's own turn isn't one.
 # - Important wins: each gym (a trainer battle won, then a badge), Elite Four member, Champion and the game's other
 #   big fights (DraftGame.big_fight), with the team that won and the settings it was won under.
 # - Play without the connector: each save it writes records the play time and save count; a save loaded later that
@@ -37,6 +39,7 @@ module DraftWatch
   @acked = 0                 # events the last accepted post carried, trimmed on the next look
   @baseline_acked = false    # the last accepted post carried the save's baseline: dropped on the next look
   @won = nil                 # the last trainer battle won that no badge has followed yet (`fought`)
+  @switches = 0              # free switches taken in the battle under way (`free_switch`)
 
   class << self
     attr_accessor :off, :files
@@ -277,6 +280,7 @@ module DraftWatch
 
     # Called as a battle starts: the first battle after the settings changed is reported, with them.
     def battle(vs, online)
+      @switches = 0
       guard do
         led = ledger
         next if led.nil? || online || !led['battle_due']
@@ -284,6 +288,23 @@ module DraftWatch
         now = led['settings'] || settings
         note('battle', { 'vs' => vs, 'map' => DraftGame.map_name, 'difficulty' => now['difficulty'],
                          'codes' => now['codes'] }.compact)
+      end
+    end
+
+    # Called as the player takes a free switch (each game's watch.rb knows the engine's offer of one).
+    def free_switch
+      guard { @switches += 1 }
+    end
+
+    # Called as a battle ends: the free switches it had, as one event (none in a battle against another player's
+    # game, or while the player plays someone else).
+    def switched(vs, online)
+      guard do
+        n = @switches
+        @switches = 0
+        next if n.zero? || online || DraftGame.other_character?
+        note('free_switch', { 'vs' => vs, 'map' => DraftGame.map_name, 'n' => n,
+                              'difficulty' => settings['difficulty'] }.compact)
       end
     end
 
@@ -480,8 +501,8 @@ module DraftWatch
     end
   end
 
-  # The first battle after the settings changed, and every trainer battle, to see what it won (a battle against
-  # another player's game is left out of both).
+  # The first battle after the settings changed, every trainer battle, to see what it won, and the free switches
+  # each battle had (a battle against another player's game is left out of all three).
   module BattleHook
     def pbStartBattle(*args)
       vs = DraftGame.opponent_of(self)
@@ -490,6 +511,7 @@ module DraftWatch
       fight = online || !DraftGame.trainer_battle?(self) ? nil : DraftWatch.fight(vs)
       result = super
       DraftWatch.fought(fight, instance_variable_get(:@decision) || result) if fight
+      DraftWatch.switched(vs, online)
       result
     end
   end

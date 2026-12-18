@@ -77,9 +77,13 @@ class PokeBattle_Battle
   end
   def isOnline?; @online; end
   def pbStartBattle(canlose = false)
-    yield if block_given?   # what happens during the battle
+    yield self if block_given?   # what happens during the battle
     @decision = @outcome    # 1 won, 2 lost
   end
+  attr_accessor :shiftStyle   # Field.rb: ($Settings.battlestyle == 0)
+  # pbSwitch's offer of a free switch (Shift style) and a forced replacement both pick through pbSwitchPlayer; a
+  # switch on the player's turn isn't lax.
+  def pbSwitchPlayer(index, lax, cancancel) $pick end
 end
 Foe = Struct.new(:name, :title) { def fullname; "#{title || 'Gym Leader'} #{name}"; end }
 
@@ -296,6 +300,32 @@ check("an Elite Four member and the Champion are reported as they're beaten",
                                                       %w[win champion Reborn\ Champion\ Ame]], e.inspect)
 PokeBattle_Battle.new([Foe.new('Lin', 'Meteor Champion')], [], true).pbStartBattle
 check("never a battle against another player's game", events.().empty?, events.().inspect)
+
+shift = ->(b) { b.shiftStyle = true; b }
+$pick = 2
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).tap(&shift).pbStartBattle do |b|
+  b.pbSwitchPlayer(0, true, false)   # a forced replacement
+  b.pbSwitchPlayer(0, false, true)   # a switch on the player's turn
+end
+check("a forced replacement and a switch on the player's turn aren't free switches", events.().empty?, events.().inspect)
+PokeBattle_Battle.new([Foe.new('Lin', 'Meteor Champion')], [], true).tap(&shift).pbStartBattle { |b| b.pbSwitchPlayer(0, true, true) }
+check("nor one in a battle against another player's game", events.().none? { |e| e['k'] == 'free_switch' },
+      events.().inspect)
+take.()
+PokeBattle_Battle.new([Foe.new('Bennett', 'Ace Trainer')], [], false, 2).tap(&shift).pbStartBattle do |b|
+  b.pbSwitchPlayer(0, true, true)
+  $pick = -1
+  b.pbSwitchPlayer(0, true, true)    # offered, then cancelled: nothing switched
+  $pick = 0
+  b.pbSwitchPlayer(0, true, true)
+end
+e = take.()
+check("each battle's free switches are one event: who, how many, the difficulty",
+      e.map { |x| [x['k'], x['vs'], x['n'], x['difficulty']] } ==
+      [['free_switch', 'Ace Trainer Bennett', 2, 'AnyGo (Shift)']], e.inspect)
+PokeBattle_Battle.new([Foe.new('Bennett', 'Ace Trainer')], []).pbStartBattle { |b| b.pbSwitchPlayer(0, true, true) }
+check("Set style offers none, so nothing's counted", events.().none? { |x| x['k'] == 'free_switch' }, events.().inspect)
+take.()
 $t = 3600   # the saves below start from the play time they did
 
 # ---- saving and loading ----
