@@ -1,5 +1,5 @@
-# Fair play in Pokemon Reborn: its difficulty, its codes, its big fights and its online trades (the rest is the
-# engine's, games/rebornverse/watch.rb).
+# Fair play in Pokemon Reborn: its difficulty, its codes, its big fights, its free switches and its online trades (the
+# rest is the engine's, games/rebornverse/watch.rb).
 #
 # The difficulty is the AllGen mod's Battle Mode (patch/Mods/AllGen Reborn.rb: Options > Battle Mode, kept in the
 # game's options as $Settings.battleMode, 0 Reborn, 1 AllGen, 2 AnyGo). Battles read it from switches 3002-3004 (the
@@ -68,6 +68,20 @@ module DraftWatch
       super
     end
   end
+
+  # The Shift style's free switch (Battle.rb, pbSwitch; AllGen's patch/Mods/Battle.rb the same): as the foe is
+  # about to send in its next Pokemon, the player is asked whether to change theirs, and picks one through
+  # pbSwitchPlayer(0, true, true). That's its only call that's both lax and cancellable for the player's own
+  # Pokemon: a forced replacement can't be cancelled and a switch on the player's turn isn't lax. A cancelled pick
+  # (-1) switches nothing.
+  module FreeSwitchHook
+    def pbSwitchPlayer(index, lax, cancancel)
+      chosen = super
+      DraftWatch.free_switch if index == 0 && lax && cancancel && @shiftStyle && chosen.is_a?(Integer) && chosen >= 0
+      chosen
+    end
+  end
 end
 
 Scene_Trade.prepend(DraftWatch::OnlineTradeHook) if defined?(Scene_Trade)
+PokeBattle_Battle.prepend(DraftWatch::FreeSwitchHook)
