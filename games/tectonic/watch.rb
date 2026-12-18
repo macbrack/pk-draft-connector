@@ -130,6 +130,15 @@ module DraftGame
       defined?(PokeBattle_CableClub) && battle.is_a?(PokeBattle_CableClub)
     end
 
+    def trainer_battle?(battle)
+      battle.respond_to?(:opponent) && !battle.opponent.nil?
+    end
+
+    # Its big fights are its gyms, Elite Four and Champion: nothing else to report.
+    def big_fight?(_vs)
+      false
+    end
+
     # Who a battle is against: the trainers' names, or the wild Pokemon's species.
     def opponent_of(battle)
       foe = battle.respond_to?(:opponent) ? battle.opponent : nil

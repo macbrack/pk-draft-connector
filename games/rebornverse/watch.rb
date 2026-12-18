@@ -118,6 +118,10 @@ module DraftGame
       battle.respond_to?(:isOnline?) && battle.isOnline?
     end
 
+    def trainer_battle?(battle)
+      !battle.instance_variable_get(:@opponent).nil?
+    end
+
     # Who a battle is against: the trainers' names, or the wild Pokemon's species.
     def opponent_of(battle)
       foe = battle.instance_variable_get(:@opponent)
