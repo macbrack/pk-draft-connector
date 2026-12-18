@@ -18,7 +18,7 @@ GAMES = {
   'rejuvenation' => {
     title: 'Pokemon Rejuvenation',
     sources: %w[games/rebornverse/game.rb games/rejuvenation/game.rb core/http.rb core/tracker.rb core/roster.rb
-                games/rejuvenation/battle.rb games/rebornverse/marks.rb games/rejuvenation/marks.rb],
+                games/rejuvenation/battle.rb core/marks.rb games/rebornverse/marks.rb games/rejuvenation/marks.rb],
     # Rejuvenation loads patch/Mods/*.rb in name order; zzzz_ sorts after every other mod (the Aura pack's zzz_ and
     # zzz_zzz_ files included), so no mod loaded later can alias over its hooks.
     script: 'patch/Mods/zzzz_draft_connector.rb',
@@ -28,9 +28,10 @@ GAMES = {
   'reborn' => {
     title: 'Pokemon Reborn',
     sources: %w[games/rebornverse/game.rb games/reborn/game.rb core/http.rb core/tracker.rb core/roster.rb
-                games/reborn/battle.rb games/rebornverse/marks.rb games/reborn/marks.rb],
+                games/reborn/battle.rb core/marks.rb games/rebornverse/marks.rb games/reborn/marks.rb],
     # Reborn loads patch/Mods/*.rb in name order once its own scripts are in (ClientData.rb, startup); zzzz_ sorts
-    # after every other mod (the AllGen mod's files included), so no mod loaded later can alias over its hooks.
+    # after the AllGen mod's own files. A customised AllGen can add files that sort later (zzzzz_...): its hooks are
+    # prepends, so they still run first whatever loads after, as long as nothing later replaces the same methods.
     script: 'patch/Mods/zzzz_draft_connector.rb',
     assets: { 'assets/Graphics' => 'patch/Graphics', 'assets/banner/Graphics' => 'patch/Graphics' },
     install: 'unzip it into the game folder (next to `Game.exe`).'
@@ -38,7 +39,7 @@ GAMES = {
   'tectonic' => {
     title: 'Pokemon Tectonic',
     sources: %w[games/tectonic/game.rb core/http.rb core/tracker.rb core/roster.rb
-                games/tectonic/battle.rb games/tectonic/marks.rb],
+                games/tectonic/battle.rb core/marks.rb games/tectonic/marks.rb],
     # Tectonic's mod system: a folder in Plugins/ with a meta.txt, compiled into Data/PluginScripts.rxdata when the
     # game starts in Debug mode. Requiring Chasm Modding Base loads it after every plugin of the game itself.
     script: 'Plugins/Draft Connector/Draft Connector.rb',

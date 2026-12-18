@@ -18,6 +18,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims, the payload, when to post.
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
+- `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Hide) and which picture a Pokemon
+  gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
   game defines the same methods; core calls nothing else game-specific.
 - `games/rebornverse/`: what Reborn and Rejuvenation share (the same engine): most of `DraftGame`, and in `marks.rb`
@@ -47,8 +49,9 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 5. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Reborn: `Scripts/`, and
    `patch/Mods/` where the AllGen mod replaces whole files such as `Battle.rb`; Tectonic: the
    plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
-6. The built script loads last in Rejuvenation and Reborn (`patch/Mods/zzzz_`) so no other mod (the Aura pack,
-   Reborn's AllGen) can alias over its hooks.
+6. The built script loads after the base mods in Rejuvenation and Reborn (`patch/Mods/zzzz_`, after the Aura pack
+   and AllGen's own files). A customised AllGen can add files that sort later (`zzzzz_...`); the hooks are prepends,
+   so they still run first, but check such files never replace a method the connector hooks.
 
 ## Commands
 Session start: `git config core.hooksPath .githooks` (the pre-push hook runs the check). The check is
