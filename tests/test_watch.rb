@@ -200,22 +200,27 @@ check("a change again: what went off and on, then the next battle (a wild one)",
 # ---- difficulty (the AllGen mod's Battle Mode) ----
 # patch/Mods/AllGen Reborn.rb: the option, and the switches battles read, set from it as a save loads and as it
 # changes in Options.
-Options = Struct.new(:battleMode)
+Options = Struct.new(:battleMode, :battlestyle)
 def pbCheckDifficultySwitches
   3.times { |m| $game_switches[3002 + m] = ($Settings.battleMode == m) }
 end
-check("Reborn without the AllGen mod has no difficulty", W.settings['difficulty'].nil?)
-$Settings = Options.new(0)
-check("with it, a save from before it set its switches plays as Reborn", W.settings['difficulty'] == 'Reborn')
+check("before the game's options load there's no difficulty", W.settings['difficulty'].nil?)
+$Settings = Struct.new(:battlestyle).new(1)
+check("Reborn without the AllGen mod plays as Reborn, with its Battle Style", W.settings['difficulty'] == 'Reborn (Set)')
+$Settings = Options.new(0, 0)
+check("with it, a save from before it set its switches plays as Reborn", W.settings['difficulty'] == 'Reborn (Shift)')
 $Settings.battleMode = 2
 pbCheckDifficultySwitches
 look.()
 check("with it, its Battle Mode is the difficulty; its first look is a change from none",
-      W.payload[0]['difficulty'] == 'AnyGo' && kinds.() == ['setting'], events.().inspect)
+      W.payload[0]['difficulty'] == 'AnyGo (Shift)' && kinds.() == ['setting'], events.().inspect)
 take.()
 $Settings.battleMode = 0   # the option moved, the switches not yet: battles still play AnyGo
 check("the difficulty is the one battles play on (the switches), not the option before they follow it",
-      W.settings['difficulty'] == 'AnyGo')
+      W.settings['difficulty'] == 'AnyGo (Shift)')
+$Settings.battlestyle = 1
+check("and Set as the Battle Style goes with it", W.settings['difficulty'] == 'AnyGo (Set)')
+$Settings.battlestyle = 0
 $Settings.battleMode = 2
 $t += W::BADGE_AFTER + 1   # long after the battles above
 $Trainer.badges = [true, true]
@@ -224,7 +229,7 @@ pbCheckDifficultySwitches
 look.()
 e = take.()
 check("switching Battle Mode in Options is a change of difficulty, with the badges the player had then",
-      e.length == 1 && e[0]['k'] == 'setting' && e[0]['from'] == 'AnyGo' && e[0]['to'] == 'AllGen' && e[0]['b'] == 2,
+      e.length == 1 && e[0]['k'] == 'setting' && e[0]['from'] == 'AnyGo (Shift)' && e[0]['to'] == 'AllGen (Shift)' && e[0]['b'] == 2,
       e.inspect)
 $Settings.battleMode = 2
 pbCheckDifficultySwitches
@@ -247,7 +252,7 @@ e = take.()
 win = e[0]
 check("a badge after a won battle makes it a gym win, with the badge, the settings and where",
       e.length == 1 && win['k'] == 'win' && win['kind'] == 'gym' && win['vs'] == 'Gym Leader Florinia' &&
-      win['badge'] == 2 && win['b'] == 3 && win['difficulty'] == 'AnyGo', e.inspect)
+      win['badge'] == 2 && win['b'] == 3 && win['difficulty'] == 'AnyGo (Shift)', e.inspect)
 lead = win['team'][0]
 check("and the team that won it: each Pokemon with its held item and moves, eggs left out",
       win['team'].length == $Trainer.party.length - 1 && lead['s'] == 'BULBASAUR' && lead['item'] == 'LEFTOVERS' &&
