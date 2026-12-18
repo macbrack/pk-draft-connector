@@ -69,11 +69,10 @@ module DraftGame
       out
     end
 
-    STAT_ORDER = [0, 1, 2, 4, 5, 3]   # the engine's HP, Atk, Def, Spe, SpA, SpD, sent as HP, Atk, Def, SpA, SpD, Spe
-
     # One Pokemon in detail (Scripts/Pokemon.rb): its nickname, nature, ability, held item, moves, IVs, EVs and stats.
+    # IVs and EVs are kept in the order the bot reads them: HP, Atk, Def, SpA, SpD, Spe (calcStats).
     def mon_detail(pkmn)
-      six = ->(v) { v.is_a?(Array) && v.length >= 6 ? STAT_ORDER.map { |i| v[i].to_i } : nil }
+      six = ->(v) { v.is_a?(Array) && v.length >= 6 ? v.first(6).map(&:to_i) : nil }
       moves = pkmn.respond_to?(:moves) && pkmn.moves ? pkmn.moves.compact.map { |m| m.respond_to?(:move) ? m.move : m } : []
       { 'n' => pkmn.respond_to?(:name) ? pkmn.name.to_s : nil,
         'nature' => pkmn.respond_to?(:nature) ? pkmn.nature.to_s : nil,
@@ -89,12 +88,15 @@ module DraftGame
     def items
       bag = $PokemonBag
       pc = $PokemonGlobal.respond_to?(:pcItemStorage) ? $PokemonGlobal.pcItemStorage : nil
-      [['Bag', bag.respond_to?(:pockets) && bag.pockets ? item_list(bag.pockets.compact.flatten(1)) : []],
-       ['PC', pc.respond_to?(:items) && pc.items ? item_list(pc.items) : []]]
+      [['Bag', bag.respond_to?(:pockets) && bag.pockets ? item_list(bag.pockets.compact.flatten(1), bag) : []],
+       ['PC', pc.respond_to?(:items) && pc.items ? item_list(pc.items, pc) : []]]
     end
 
-    def item_list(pairs)
-      pairs.select { |e| e.is_a?(Array) && e[0] && e[1].to_i > 0 }.map { |item, n| [named(:getItemName, item), n.to_i] }
+    # A pocket lists each item once and the bag counts it (pbQuantity, Party.rb); a list of [item, count] pairs (an
+    # older store) counts itself.
+    def item_list(entries, holder)
+      entries.map { |e| e.is_a?(Array) ? [e[0], e[1].to_i] : [e, holder.respond_to?(:pbQuantity) ? holder.pbQuantity(e).to_i : 1] }
+             .select { |item, n| item && n > 0 }.uniq(&:first).map { |item, n| [named(:getItemName, item), n] }
     end
 
     # A name as the game shows it, through the engine's own lookup when it has it (else the item's or move's id).

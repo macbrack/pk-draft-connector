@@ -84,13 +84,15 @@ elsif ARGV[0] == 'tectonic'
   look = -> { W.look(link, DraftGame.held) }
   take = -> { out = W.ledger['events'].dup; W.acked(out.length, [], W.ledger); look.(); out }
   Named = Struct.new(:name)
-  $Trainer.party[0].iv = { HP: 1, ATTACK: 2, DEFENSE: 3, SPECIAL_ATTACK: 4, SPECIAL_DEFENSE: 5, SPEED: 6 }
+  $Trainer.party[0].ev = { HP: 1, ATTACK: 2, DEFENSE: 3, SPECIAL_ATTACK: 4, SPECIAL_DEFENSE: 5, SPEED: 6 }
+  $Trainer.party[0].define_singleton_method(:items) { %i[ORANBERRY LEFTOVERS] }
   $Trainer.party[0].define_singleton_method(:nature) { Named.new('Adamant') }
   $Trainer.party[0].moves = [Named.new('Tackle')]
   look.(); take.()
   mon = W.ledger['baseline']['mons'][0]
-  check("Tectonic: the baseline names what the game's data names, IVs in the stats' order",
-        mon['at'] == 'Party' && mon['iv'] == [1, 2, 3, 4, 5, 6] && mon['nature'] == 'Adamant' &&
+  check("Tectonic: the baseline names what the game's data names (every held item), EVs in the stats' order",
+        mon['at'] == 'Party' && mon['ev'] == [1, 2, 3, 4, 5, 6] && mon['nature'] == 'Adamant' &&
+        mon['item'] == 'ORANBERRY, LEFTOVERS' &&
         mon['moves'] == ['Tackle'] && W.ledger['baseline']['money'] == 100, mon.inspect)
 
   pbDebugMenu

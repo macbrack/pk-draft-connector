@@ -78,15 +78,16 @@ module DraftGame
 
     STATS = %i[HP ATTACK DEFENSE SPECIAL_ATTACK SPECIAL_DEFENSE SPEED].freeze
 
-    # One Pokemon in detail (the Chasm plugins' Pokemon.rb): its nickname, nature, ability, held item, moves, IVs, EVs
-    # and stats. The game's data (natures, abilities, items, moves) give their names.
+    # One Pokemon in detail (the Chasm plugins' Pokemon.rb): its nickname, nature, ability, held items (it can hold
+    # more than one), moves, EVs and stats; Tectonic has no IVs. The game's data (natures, abilities, items, moves) give
+    # their names.
     def mon_detail(pkmn)
       six = ->(v) { v.is_a?(Hash) ? STATS.map { |s| v[s].to_i } : nil }
       moves = pkmn.respond_to?(:moves) && pkmn.moves ? pkmn.moves.compact : []
       { 'n' => pkmn.respond_to?(:name) ? pkmn.name.to_s : nil,
         'nature' => pkmn.respond_to?(:nature) ? named(pkmn.nature) : nil,
         'ability' => pkmn.respond_to?(:ability) ? named(pkmn.ability) : nil,
-        'item' => pkmn.respond_to?(:item) ? named(pkmn.item) : nil,
+        'item' => pkmn.respond_to?(:items) && !pkmn.items.empty? ? pkmn.items.map { |i| item_name(i) }.join(', ') : nil,
         'moves' => moves.map { |m| named(m) }.compact,
         'iv' => pkmn.respond_to?(:iv) ? six.(pkmn.iv) : nil, 'ev' => pkmn.respond_to?(:ev) ? six.(pkmn.ev) : nil,
         'stats' => %i[totalhp attack defense spatk spdef speed].map { |m| pkmn.respond_to?(m) ? pkmn.send(m).to_i : 0 },
@@ -102,10 +103,12 @@ module DraftGame
     end
 
     def item_list(pairs)
-      pairs.select { |e| e.is_a?(Array) && e[0] && e[1].to_i > 0 }.map do |item, n|
-        data = defined?(GameData::Item) ? GameData::Item.try_get(item) : nil
-        [data ? data.name.to_s : item.to_s, n.to_i]
-      end
+      pairs.select { |e| e.is_a?(Array) && e[0] && e[1].to_i > 0 }.map { |item, n| [item_name(item), n.to_i] }
+    end
+
+    def item_name(item)
+      data = defined?(GameData::Item) ? GameData::Item.try_get(item) : nil
+      data ? data.name.to_s : item.to_s
     end
 
     # The name of one of the game's things (a nature, ability, item or move: game data with a name), else its id.
