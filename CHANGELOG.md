@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0 - 2026-12-18
+- A new `/gamelink` now links the first playthrough you save, not the first one you load: load your draft save and save once. Looking through your other saves no longer takes the link.
+
 ## 1.3.1 - 2026-12-18
 - Draft marks now show Both by default: gold checks on your drafted Pokémon and red X's on the ones you can't use, with DRAFTED and UNDRAFTED banners on catchable wild Pokémon. Pick Checks in Draft Checks (Rejuvenation: the PC box menu's Draft Marks) for the old look.
 
