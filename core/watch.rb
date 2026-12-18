@@ -3,8 +3,8 @@
 # draft and tells its admins.
 #
 # What it reports:
-# - Debug: whether the game runs in debug mode, every debug menu command chosen, and every Pokemon changed through
-#   the debug menu (and which of its details changed).
+# - Debug: whether the game runs in debug mode, every debug menu command chosen and what the menu changed about the
+#   money, badges and items, and every Pokemon changed through the debug menu (and which of its details changed).
 # - Pokemon that come from nowhere: each new Pokemon in the party, boxes or day care, with where it came from. Every
 #   Pokemon the game makes is stamped as it's made (made in the debug menu, in a trade, or in play), so one with no
 #   stamp was made outside the game (a save editor) or before the connector was installed; a second copy of a
@@ -21,7 +21,7 @@
 #
 # What happened waits in the save (on $PokemonGlobal, so a save carries what it saw) until a post that carried it is
 # accepted, so quitting before a post loses nothing that was kept. Nothing here may raise into the game (AGENTS.md
-# rule 1): each hook guards itself, and a fault switches the watch off for the session.
+# rule 1): each hook guards itself, and a fault switches the watch off for the session (and the posts say so).
 module DraftWatch
   KEEP = 200                 # events waiting at most; past that the oldest go (counted in 'dropped')
   PER_POST = 50              # events in one post
@@ -105,8 +105,10 @@ module DraftWatch
       fault(e)
     end
 
+    # The fault is sent with every post after it (`fault`), so the admins know the watch saw nothing more this session.
     def fault(e)
       @off = true
+      @fault = "#{e.class}: #{e.message}"[0, 120]
       echoln("Draft fair play switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
       nil
     end
@@ -301,7 +303,7 @@ module DraftWatch
     def fingerprint
       led = ledger
       return nil unless led
-      [led['serial'], led['settings'], led['last_save'], !@files.nil?, [led['events'].length - PER_POST, 0].max]
+      [led['serial'], led['settings'], led['last_save'], !@files.nil?, [led['events'].length - PER_POST, 0].max, @off]
     end
 
     # The "watch" object of a post, how many events it carries, whether it carries the files, and the save's record
@@ -317,6 +319,7 @@ module DraftWatch
       out['saved'] = { 'at' => at.to_i, 'play' => play.to_i, 'count' => count.to_i } if at
       out['files'] = @files if @files && !@files_sent
       out['baseline'] = led['baseline'] if led['baseline']
+      out['fault'] = @fault if @off && @fault
       [out.compact, events.length, %w[files baseline].select { |k| out.key?(k) }, ledger]
     end
 
@@ -336,10 +339,39 @@ module DraftWatch
 
     # ---- what the game's hooks call ----
 
-    # The debug menu: opening it, and everything made while it's open, is debug.
+    # The debug menu: opening it, and everything made while it's open, is debug. What it changed about the money,
+    # badges and items is added to the opening's event as it closes (the event is still waiting: posts go out only
+    # from the overworld, which doesn't run while the menu is open).
     def debug_menu
-      note('debug_menu', 'c' => 'open')
+      opened = note('debug_menu', 'c' => 'open')
+      before = holdings if opened
       within('debug') { yield }
+    ensure
+      after = holdings if before
+      guard { opened.merge!(holdings_changed(before, after)) } if after
+    end
+
+    # The money, badges and items (each item's count, the bag and the PC together), to see what the debug menu
+    # changed. Read only as it opens and closes. Like the baseline, one that can't be read is left out rather than
+    # switching the whole watch off.
+    def holdings
+      return nil if @off
+      counts = Hash.new(0)
+      DraftGame.items.each { |_place, list| list.each { |name, n| counts[name] += n.to_i } }
+      { 'money' => DraftGame.money.to_i, 'badges' => DraftGame.badges.length, 'items' => counts }
+    rescue StandardError => e
+      echoln("Draft fair play: no holdings: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      nil
+    end
+
+    # What changed between two `holdings`: money and badges as [before, after], items as [name, more or fewer].
+    def holdings_changed(before, after)
+      out = {}
+      %w[money badges].each { |k| out[k] = [before[k], after[k]] if before[k] != after[k] }
+      items = (before['items'].keys | after['items'].keys).map { |n| [n, after['items'][n] - before['items'][n]] }
+      items.reject! { |_, d| d.zero? }
+      out['items'] = items.first(50) unless items.empty?
+      out
     end
 
     # The debug screen for one Pokemon: what it changed (the Pokemon's instance variables, by name).

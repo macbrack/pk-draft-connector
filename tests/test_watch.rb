@@ -46,11 +46,16 @@ class CommandList
   def initialize(keys) @keys = keys end
   def getCommand(index) @keys[index] end
 end
-def pbDebugMenu
-  cmd = CommandList.new(%w[warp addpokemon]).getCommand(1)
+# Its Set Money and Add Item commands (Debug.rb's setmoney, additem) change the money and the bag.
+def pbDebugMenu(pick = 1)
+  cmd = CommandList.new(%w[warp addpokemon setmoney additem]).getCommand(pick)
   $Trainer.party << Mon.new(:MEW, 50) if cmd == 'addpokemon'
+  $Trainer.money = 999_999 if cmd == 'setmoney'
+  $bag_counts[:RARECANDY] = 99 if cmd == 'additem'
 end
+# Reborn's EV/IV screen (AllGen's patch/Mods/Debug.rb) sets one value in place: pkmn.ev[stat] = n.
 def pbPokemonDebug(origin, pkmn, pkmnid = nil, selected = nil, heldpoke = nil)
+  return pkmn.ev[1] = 252 if $ev_edit
   pkmn.iv = [31] * 6
   $Trainer.party << Marshal.load(Marshal.dump(pkmn)) if $duplicate   # the debug screen's Duplicate
 end
@@ -87,9 +92,9 @@ take = -> { out = events.().dup; W.acked(out.length, [], W.ledger); look.(); out
 # ---- the first look ----
 $Trainer.party[0].iv = [1, 2, 3, 4, 5, 6]   # HP, Atk, Def, SpA, SpD, Spe, as calcStats reads them
 # the bag lists each item once in its pocket and counts it (pbQuantity); the PC's store keeps [item, count]
-bag_counts = { POTION: 3, REPEL: 0, TM01: 1 }
-$PokemonBag = Struct.new(:pockets).new([nil, %i[POTION REPEL], [], [:TM01]])
-$PokemonBag.define_singleton_method(:pbQuantity) { |item| bag_counts[item].to_i }
+$bag_counts = { POTION: 3, REPEL: 0, TM01: 1 }
+$PokemonBag = Struct.new(:pockets).new([nil, %i[POTION REPEL RARECANDY], [], [:TM01]])
+$PokemonBag.define_singleton_method(:pbQuantity) { |item| $bag_counts[item].to_i }
 PCItems = Struct.new(:items)
 $PokemonGlobal.pcItemStorage = PCItems.new([[:REVIVE, 2]])
 look.()
@@ -130,6 +135,19 @@ check("the debug menu is reported as opened, with the command chosen",
       e.select { |x| x['k'] == 'debug_menu' }.map { |x| x['c'] } == %w[open addpokemon], e.inspect)
 check("and a Pokemon it made is new, from the debug menu",
       e.any? { |x| x['k'] == 'new' && x['o'] == 'debug' && x['s'] == 'MEW' })
+check("a menu that changed no money, badges or items adds nothing to its event",
+      e.find { |x| x['c'] == 'open' }.keys.sort == %w[c i k t], e.inspect)
+
+pbDebugMenu(2)
+pbDebugMenu(3)
+look.()
+e = take.()
+opens = e.select { |x| x['c'] == 'open' }
+check("what the debug menu changed is added to its opening: the money as before and after",
+      opens[0]['money'] == [500, 999_999] && !opens[0].key?('items') && e.map { |x| x['c'] } == %w[open setmoney open additem],
+      e.inspect)
+check("and each item it added or took, by how many", opens[1]['items'] == [['RARECANDY', 99]] && !opens[1].key?('money'),
+      opens.inspect)
 check("a command list outside the debug menu isn't reported", CommandList.new(%w[x]).getCommand(0) == 'x' && events.().empty?)
 
 pbPokemonDebug(nil, caught)
@@ -137,6 +155,13 @@ look.()
 e = take.()
 check("the debug screen is reported with what it changed", e.length == 1 && e[0]['k'] == 'debug_pokemon' &&
       e[0]['c'] == ['iv'] && e[0]['s'] == 'RATTATA', e.inspect)
+
+$ev_edit = true
+pbPokemonDebug(nil, caught)
+$ev_edit = false
+look.()
+e = take.()
+check("an EV set in place (Reborn's EV/IV screen) is reported as changed", e.map { |x| x['c'] } == [['ev']], e.inspect)
 
 $duplicate = true
 pbPokemonDebug(nil, caught)
@@ -319,4 +344,6 @@ check("a baseline that can't be read is left out, and the watch carries on", !W.
 DraftGame.define_singleton_method(:mon_id) { |_| raise 'boom' }
 look.()
 check("a fault in the watch switches it off, and never reaches the game", W.off)
+check("and every post after it says so, with the fault, so the admins know it saw nothing more",
+      W.payload[0]['fault'] == 'RuntimeError: boom' && W.fingerprint.last == true, W.payload[0].inspect)
 check("the game's own methods still run under its hooks", saveNew == true && pbStartTrade(0, :MEW, 'M', 'Joey').is_a?(Mon))
