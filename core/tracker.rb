@@ -205,12 +205,12 @@ module DraftTracker
 
     def post(link, mons, fp, now)
       @last_post = now
-      watch, events, files, led = DraftWatch.payload
+      watch, events, sent, led = DraftWatch.payload
       body, name, type = file_for(payload(link, mons, watch))
       note = "#{link['trainer']}: #{mons[0].length} in the party, #{mons[1].length} in the boxes"
       @thread = Thread.new do
         if DraftHTTP.post_file(link['webhook'], note, body, name, type)
-          DraftWatch.acked(events, files, led)
+          DraftWatch.acked(events, sent, led)
           @sent = fp
         else
           @last_post = now + RETRY_AFTER - MIN_GAP   # the next try waits a minute

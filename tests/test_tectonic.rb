@@ -49,10 +49,10 @@ check("it sends the game's own number, key, form and level of each Pokemon",
       DraftGame.entry(arat) == [23, 'ARATTATA', 0, 12] && DraftGame.entry(boxed) == [31, 'RAICHU', 1, 12])
 check("a species the game doesn't have is sent as number 0 with its key (the bot leaves out keys it lacks)",
       DraftGame.entry(Pokemon.new(:NEWMON))[0].nil? &&
-      DraftTracker.payload({ 'code' => 'c' }, [[DraftGame.entry(Pokemon.new(:NEWMON))], [], [], nil])
+      DraftTracker.payload({ 'code' => 'c' }, [[DraftGame.entry(Pokemon.new(:NEWMON))], [], [], nil], {})
                   .include?('"party":[{"d":0,"s":"NEWMON","f":0,"l":12}]'))
 check("the boxes leave out the donation boxes", DraftGame.boxed == [boxed])
-check("the payload carries them as the bot's spec says", DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect)
+check("the payload carries them as the bot's spec says", DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {})
       .include?('"party":[{"d":21,"s":"RATTATA","f":0,"l":12},{"d":23,"s":"ARATTATA","f":0,"l":12},{"d":30,"s":"PIKACHU","f":0,"l":12}],"boxes":[{"d":31,"s":"RAICHU","f":1,"l":12}]'))
 check("the party leaves out nothing but empty slots, and eggs are the tracker's to skip",
       DraftGame.party == [rat, arat, pika, egg] && DraftGame.egg?(egg))

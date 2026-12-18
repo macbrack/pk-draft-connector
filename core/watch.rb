@@ -16,6 +16,8 @@
 #   Pokemon or money differ from what was written was changed outside the game.
 # - Trades: with in-game characters and, where the game has them, with other players.
 # - The game's files: a digest of its scripts and each mod file, once per launch.
+# - The save as the connector first found it (its baseline): every Pokemon in detail, the items, money, badges and
+#   play time, so a link made on a save already under way shows the admins what was there before it could see.
 #
 # What happened waits in the save (on $PokemonGlobal, so a save carries what it saw) until a post that carried it is
 # accepted, so quitting before a post loses nothing that was kept. Nothing here may raise into the game (AGENTS.md
@@ -30,6 +32,7 @@ module DraftWatch
   @files = nil               # the game's files, once worked out: {'game' => digest, 'mods' => [[path, digest]]}
   @files_sent = false
   @acked = 0                 # events the last accepted post carried, trimmed on the next look
+  @baseline_acked = false    # the last accepted post carried the save's baseline: dropped on the next look
 
   class << self
     attr_accessor :off, :files, :files_sent
@@ -130,6 +133,10 @@ module DraftWatch
     end
 
     def trim(led)
+      if @baseline_acked
+        led.delete('baseline') if led.equal?(@acked_ledger)
+        @baseline_acked = false
+      end
       return if @acked <= 0
       led['events'].shift(@acked) if led.equal?(@acked_ledger)   # another save loaded since: nothing to trim
       led['dropped'] = 0
@@ -144,6 +151,7 @@ module DraftWatch
       if led['start'].nil?
         led['start'] = DraftGame.play_time.to_i
         counts.each { |id, n| known[id] = n }
+        led['baseline'] = baseline_or_nil   # kept in the save until a post carrying it is accepted
         note('start', 'mons' => counts.length)
         return
       end
@@ -166,6 +174,25 @@ module DraftWatch
     def mon_fields(mon)
       d, s, f, l = DraftGame.entry(mon)
       { 'd' => d.to_i, 's' => s.to_s, 'f' => f.to_i, 'l' => l.to_i }
+    end
+
+    # A baseline that can't be read (a game whose Pokemon lack something it reads) is left out rather than switching
+    # the whole watch off: it's taken once per save, so the rescue never costs a frame.
+    def baseline_or_nil
+      baseline
+    rescue StandardError => e
+      echoln("Draft fair play: no baseline: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      nil
+    end
+
+    # The save as the connector first found it: the play time, money, badges, every Pokemon where it's kept (the
+    # party, each box, the day care) in detail, and the items (the bag, the PC).
+    def baseline
+      mons = DraftGame.places.flat_map do |place, held|
+        held.map { |p| mon_fields(p).merge(DraftGame.mon_detail(p)).merge('at' => place.to_s).compact }
+      end
+      { 't' => DraftGame.play_time.to_i, 'money' => DraftGame.money.to_i, 'badges' => DraftGame.badges.length,
+        'mons' => mons, 'items' => DraftGame.items.to_h { |place, list| [place.to_s, list] } }
     end
 
     # The game's difficulty and codes now: {'difficulty' => name or nil, 'codes' => [[names of one code]]}. Every
@@ -282,16 +309,22 @@ module DraftWatch
       at, play, count = led['last_save']
       out['saved'] = { 'at' => at.to_i, 'play' => play.to_i, 'count' => count.to_i } if at
       out['files'] = @files if @files && !@files_sent
-      [out.compact, events.length, out.key?('files'), ledger]
+      out['baseline'] = led['baseline'] if led['baseline']
+      [out.compact, events.length, %w[files baseline].select { |k| out.key?(k) }, ledger]
     end
 
-    # A post that carried `count` events of the save's record `led` (and the files, if `files`) was accepted. Called
-    # from the post's thread; the events are trimmed on the main thread's next look, if that save is still loaded.
-    def acked(count, files, led)
-      @acked = 0 unless led.equal?(@acked_ledger)
+    # A post that carried `count` events of the save's record `led`, and the parts named in `sent` ('files',
+    # 'baseline'), was accepted. Called from the post's thread; the events and baseline are dropped on the main
+    # thread's next look, if that save is still loaded.
+    def acked(count, sent, led)
+      unless led.equal?(@acked_ledger)
+        @acked = 0
+        @baseline_acked = false
+      end
       @acked_ledger = led
       @acked += count
-      @files_sent = true if files
+      @files_sent = true if sent.include?('files')
+      @baseline_acked = true if sent.include?('baseline')
     end
 
     # ---- what the game's hooks call ----
