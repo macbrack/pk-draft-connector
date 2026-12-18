@@ -4,8 +4,8 @@
 #   player can't use) in the bottom right of each of the player's own Pokemon. Drawn into the icon's own bitmap
 #   (pbPokemonIconBitmap makes a fresh one per icon), so it moves, fades and greys out with the icon.
 # - Summary screen: the same mark on every page, under the shiny star.
-# - The PC box menu has a "Draft Marks" command to pick Checks, Red X, Both or Hide for that save. Checks by
-#   default, so an older save shows them.
+# - The PC box menu has a "Draft Marks" command to pick Checks, Red X, Both or Hide for that save. Both by
+#   default, as for a save from before the choice.
 # - Battle: a banner under the HP bar of a foe the player can catch (a wild Pokemon, or a trainer's Shadow Pokemon
 #   once they can snag it): DRAFTED and, with Red X or Both, UNDRAFTED. On the ordinary databox and on a catchable boss's bar.
 #

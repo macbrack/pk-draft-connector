@@ -2,11 +2,12 @@
 # it. Each game's marks.rb decides whose Pokemon are marked and draws the pictures on its own screens.
 #
 # The choices (Draft Checks in the game's options, or Rejuvenation's PC box menu):
-# - Checks (the default): a gold check on the player's own drafted Pokemon in the PC and summary, and the DRAFTED
+# - Checks: a gold check on the player's own drafted Pokemon in the PC and summary, and the DRAFTED
 #   mark on a catchable foe whose family is drafted.
 # - Red X: a red X on the player's own Pokemon they can't use (undrafted), and the UNDRAFTED mark on a catchable foe
 #   whose family isn't drafted. Drafted ones get nothing.
-# - Both: the gold check on drafted ones and the red X on undrafted ones, in the PC, summary and battle.
+# - Both (the default): the gold check on drafted ones and the red X on undrafted ones, in the PC, summary and
+#   battle.
 # - Hide: no marks in the PC or summary. Battles keep the DRAFTED mark, as they always have.
 module DraftMarks
   BADGE = 'Graphics/Pictures/Draft/badge'   # 14x14 gold check: drafted
@@ -16,19 +17,19 @@ module DraftMarks
 
   class << self
     # Saved with the game in $PokemonGlobal. draft_checks_hidden is the older Show / Hide switch (a save from before
-    # this choice, or one an older connector wrote, keeps meaning what it did); draft_marks_style holds Red X or Both.
-    # Both nil, or no game loaded: checks.
+    # this choice, or one an older connector wrote, keeps meaning what it did); draft_marks_style holds the rest.
+    # Nothing chosen, or no game loaded: both.
     def style
       global = $PokemonGlobal
-      return :checks if global.nil?
+      return :both if global.nil?
       return :hidden if global.draft_checks_hidden
       saved = global.draft_marks_style
-      saved == :crosses || saved == :both ? saved : :checks
+      STYLES.include?(saved) ? saved : :both
     end
 
     def style=(style)
       $PokemonGlobal.draft_checks_hidden = (style == :hidden)
-      $PokemonGlobal.draft_marks_style = (style == :crosses || style == :both ? style : nil)
+      $PokemonGlobal.draft_marks_style = (style == :hidden ? nil : style)
     end
 
     # The picture a Pokemon of the player's gets in the PC and summary, by whether its family is drafted: BADGE,

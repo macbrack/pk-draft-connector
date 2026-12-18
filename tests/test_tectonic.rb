@@ -147,6 +147,8 @@ class IconPic
   def initialize(copied = false) plain_init(copied); $shared << self unless copied end
 end
 R.bits = roster([21, 23, 31])
+check("a save that never picked a choice shows Both", DraftMarks.style == :both)
+DraftMarks.style = :checks   # the checks below are Checks'; Red X, Both and Hide come after
 icons = ->(mon) { $drawn.clear; [PokemonBoxIcon.new(mon), $drawn.dup] }
 icon, drawn = icons.(rat)
 check("a drafted Pokemon's box icon gets its own copy of the picture, stamped on both frames",
@@ -179,7 +181,7 @@ $PokemonGlobal.draft_marks_style = :both
 check("Both: the gold check on drafted Pokemon and the red X on undrafted ones",
       icons.(rat)[1].map { |d| d[1] } == [DraftMarks::BADGE] * 2 && icons.(pika)[1].map { |d| d[1] } == [DraftMarks::CROSS] * 2 &&
       icons.(egg)[1].empty?)
-$PokemonGlobal.draft_marks_style = nil
+$PokemonGlobal.draft_marks_style = :checks
 
 Battle = Struct.new(:trainer, :boss) do
   def trainerBattle?; trainer; end

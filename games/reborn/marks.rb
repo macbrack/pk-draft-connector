@@ -7,7 +7,7 @@
 #   (pbPokemonIconBitmap makes a fresh one per icon), so it moves, fades and goes with the icon.
 # - Summary screen: the same mark under the shiny star on every page that has the star.
 # - Options has a "Draft Checks" entry (Checks / Red X / Both / Hide) for that save; Reborn's PC box menu is a fixed list.
-#   Checks by default, so an older save shows them. Only listed while the draft is in force, since that's when there
+#   Both by default, as for a save from before the choice. Only listed while the draft is in force, since that's when there
 #   are marks to show.
 # - Battle: a banner just under the HP bar of a foe the player can catch: DRAFTED and, with Red X or Both, UNDRAFTED.
 module DraftMarks
