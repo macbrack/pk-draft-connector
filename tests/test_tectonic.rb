@@ -241,3 +241,9 @@ draft.set.call(0)
 R.bits = roster([])
 check("without a draft in force the option isn't there",
       PokemonOption_Scene_UserInterface.new.pbAddOnOptions([]) == [:screen_size])
+
+# Saving claims the link (Game.save: the save screen, the autosave every 40 steps and the Battle Frontier all use it).
+module Game
+  def self.save(save_file = 'Game.rxdata', safe: false) $save_works end
+end
+check_save_claims("A Tectonic save") { |works| $save_works = works; Game.save(safe: true) }

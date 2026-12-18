@@ -21,8 +21,10 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 | Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 
-Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. The first save
-loaded after that claims the link; other saves in the folder send nothing. A new `/gamelink` replaces the old file.
+Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. Load your draft
+save and save the game once: the playthrough you save first claims the link. Loading other saves to look through
+them does nothing, and other playthroughs in the folder send nothing, even when saved. A new `/gamelink` replaces the
+old file and waits for a save again.
 
 **Updating** is unzipping the new release over the old one (in Tectonic, then starting once with `Debug Game.bat` again). **With the Aura pack** (releases after 1.6.0) install
 both, the pack first; Aura 1.6.0 and older have their own copy of the draft code, so update Aura first. Updating

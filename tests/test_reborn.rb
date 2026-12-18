@@ -297,3 +297,7 @@ check("Checks is saved too, so it isn't taken for the default", !$PokemonGlobal.
       DraftMarks.style == :checks)
 R.bits = roster([])
 check("without a draft in force the option isn't there", PokemonOptionScene.new.initOptions == [:autorunning])
+
+# Saving claims the link (the top-level pbSave, true once the file is written; AllGen keeps it).
+def pbSave(safesave = false) $save_works end
+check_save_claims("A Reborn save") { |works| $save_works = works; pbSave }
