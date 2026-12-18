@@ -149,19 +149,18 @@ check("the debug menu is reported as opened, with the command chosen",
       e.select { |x| x['k'] == 'debug_menu' }.map { |x| x['c'] } == %w[open addpokemon], e.inspect)
 check("and a Pokemon it made is new, from the debug menu",
       e.any? { |x| x['k'] == 'new' && x['o'] == 'debug' && x['s'] == 'MEW' })
-check("a menu that changed no money, badges or items adds nothing to its event",
-      e.find { |x| x['c'] == 'open' }.keys.sort == %w[b c i k t], e.inspect)
+check("a menu that changed no money, badges or items notes no changes", e.none? { |x| x['c'] == 'changes' }, e.inspect)
 
 pbDebugMenu(2)
 pbDebugMenu(3)
 look.()
 e = take.()
-opens = e.select { |x| x['c'] == 'open' }
-check("what the debug menu changed is added to its opening: the money as before and after",
-      opens[0]['money'] == [500, 999_999] && !opens[0].key?('items') && e.map { |x| x['c'] } == %w[open setmoney open additem],
-      e.inspect)
-check("and each item it added or took, by how many", opens[1]['items'] == [['RARECANDY', 99]] && !opens[1].key?('money'),
-      opens.inspect)
+changes = e.select { |x| x['c'] == 'changes' }
+check("what the debug menu changed is noted as it closes: the money as before and after",
+      changes[0]['money'] == [500, 999_999] && !changes[0].key?('items') &&
+      e.map { |x| x['c'] } == %w[open setmoney changes open additem changes], e.inspect)
+check("and each item it added or took, by how many",
+      changes[1]['items'] == [['RARECANDY', 99]] && !changes[1].key?('money'), changes.inspect)
 check("a command list outside the debug menu isn't reported", CommandList.new(%w[x]).getCommand(0) == 'x' && events.().empty?)
 
 pbPokemonDebug(nil, caught)
@@ -174,7 +173,8 @@ asked = $posts_now
 $ev_edit = true
 pbPokemonDebug(nil, caught)
 $ev_edit = false
-check("closing a Pokemon's debug screen posts at once", $posts_now == asked + 1)
+check("a Pokemon's debug screen is urgent, but waits for the overworld so a run of edits is one report",
+      $posts_now == asked && W.urgent?)
 look.()
 e = take.()
 check("an EV set in place (Reborn's EV/IV screen) is reported as changed", e.map { |x| x['c'] } == [['ev']], e.inspect)

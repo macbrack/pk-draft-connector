@@ -428,15 +428,17 @@ module DraftWatch
     # ---- what the game's hooks call ----
 
     # The debug menu: opening it, and everything made while it's open, is debug. What it changed about the money,
-    # badges and items is added to the opening's event as it closes (the event is still waiting: posts go out only
-    # from the overworld, which doesn't run while the menu is open).
+    # badges and items is its own event as it closes ('changes'), and the report goes out at once.
     def debug_menu
       opened = note('debug_menu', 'c' => 'open')
       before = holdings if opened
       within('debug') { yield }
     ensure
       after = holdings if before
-      guard { opened.merge!(holdings_changed(before, after)) } if after
+      guard do
+        changes = holdings_changed(before, after)
+        note('debug_menu', changes.merge('c' => 'changes')) unless changes.empty?
+      end if after
       DraftTracker.now if opened
     end
 
@@ -463,7 +465,8 @@ module DraftWatch
       out
     end
 
-    # The debug screen for one Pokemon: what it changed (the Pokemon's instance variables, by name).
+    # The debug screen for one Pokemon: what it changed (the Pokemon's instance variables, by name). It's urgent, but
+    # waits for the player to leave the menus (the next overworld look), so a run of edits goes out as one report.
     def pokemon_debug(pkmn)
       before = guard { snapshot(pkmn) }
       within('debug') { yield }
@@ -473,7 +476,6 @@ module DraftWatch
         changed = before ? (before.keys | after.keys).reject { |k| before[k] == after[k] } : []
         note('debug_pokemon', mon_fields(pkmn).merge('c' => changed.map { |k| k.to_s.delete('@') }))
       end
-      DraftTracker.now
     end
 
     # A trade of the party's Pokemon at `index`, with an in-game character or (online) another player's game.

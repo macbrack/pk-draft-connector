@@ -18,8 +18,8 @@
 #
 # On the overworld (Scene_Map#update) it looks every couple of seconds. Once a change has held still for one more
 # look, it posts the whole lot on a background thread, so the game never waits on the network. Some posts can't wait
-# (DraftTracker.now): a save is posted as it's made, and the fair play watch's news (the debug menu or a Pokemon's
-# debug screen as it closes, anything an admin should hear of) at once, wherever the player is. Money, Pokedex and
+# (DraftTracker.now): a save is posted as it's made and the debug menu as it closes, wherever the player is, and the
+# fair play watch's other news (anything an admin should hear of) at the next overworld look, without the wait. Money, Pokedex and
 # play time change all the time, so they ride along without starting a post. A failed post (offline, Discord down)
 # is retried a minute later with whatever the boxes hold then, so nothing is lost and no backlog builds up. Skipped
 # while the player is playing as another character (DraftGame.other_character?).
@@ -81,7 +81,7 @@ module DraftTracker
     end
 
     # Posts now, wherever the player is (a menu, the save screen), not at the next overworld look: after a save, and
-    # as the debug menu or a Pokemon's debug screen closes, so the bot hears of it at once. A post already on its way
+    # as the debug menu closes, so the bot hears of it at once. A post already on its way
     # leaves it to the next overworld frame. Never raises into the game.
     def now
       return if @off
