@@ -247,3 +247,13 @@ module Game
   def self.save(save_file = 'Game.rxdata', safe: false) $save_works end
 end
 check_save_claims("A Tectonic save") { |works| $save_works = works; Game.save(safe: true) }
+
+# Beating the Champion: Tectonic keeps Essentials' Hall of Fame count.
+saved_global = $PokemonGlobal
+$PokemonGlobal = nil
+check("no Champion mark without a save loaded", DraftGame.champion? == false)
+$PokemonGlobal = Struct.new(:hallOfFameLastNumber).new(0)
+check("none before the Hall of Fame", DraftGame.champion? == false)
+$PokemonGlobal.hallOfFameLastNumber = 2
+check("and one after it", DraftGame.champion? == true)
+$PokemonGlobal = saved_global
