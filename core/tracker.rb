@@ -17,7 +17,9 @@
 # trainer card as the game draws it, for the bot's Trainer info and its badge level cap.
 #
 # On the overworld (Scene_Map#update) it looks every couple of seconds. Once a change has held still for one more
-# look, it posts the whole lot on a background thread, so the game never waits on the network. Money, Pokedex and
+# look, it posts the whole lot on a background thread, so the game never waits on the network. Some posts can't wait
+# (DraftTracker.now): a save is posted as it's made and the debug menu as it closes, wherever the player is, and the
+# fair play watch's other news (anything an admin should hear of) at the next overworld look, without the wait. Money, Pokedex and
 # play time change all the time, so they ride along without starting a post. A failed post (offline, Discord down)
 # is retried a minute later with whatever the boxes hold then, so nothing is lost and no backlog builds up. Skipped
 # while the player is playing as another character (DraftGame.other_character?).
@@ -37,15 +39,16 @@ module DraftTracker
   @thread = nil
   @link = nil
   @session_claims = {}       # claims taken this session, kept for when draft_claims.txt can't be written
+  @urgent = false            # post at the first chance, without waiting for things to hold still (DraftTracker.now)
 
   class << self
-    attr_accessor :sent, :pending, :last_post, :thread, :off
+    attr_accessor :sent, :pending, :last_post, :thread, :off, :urgent
 
     # Called once per map frame: only counts, unless it's time to look.
     def tick
       return if @off
       @frames += 1
-      return if @frames < CHECK_EVERY
+      return if @frames < CHECK_EVERY && !(@urgent && !busy?)
       @frames = 0
       look
     rescue StandardError => e
@@ -54,21 +57,39 @@ module DraftTracker
       echoln("Draft tracker switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
     end
 
+    # A post that's urgent (DraftTracker.now, or the watch noted something an admin should hear of at once) skips
+    # the gap and the wait to hold still; one already on its way keeps it waiting for the next frame.
     def look(now = Time.now.to_i)
-      return if busy? || now - @last_post < MIN_GAP
+      return if busy?
+      urgent = @urgent
+      @urgent = false
+      return if !urgent && now - @last_post < MIN_GAP
       return if DraftGame.other_character?
       link = self.link
       return if link.nil?
       mons = collect
       return if mons.nil?
       DraftWatch.look(link, DraftGame.held)
+      urgent = DraftWatch.urgent? || urgent
       fp = [mons, DraftWatch.fingerprint].hash
       return if fp == @sent
-      if fp != @pending      # changed since the last look: wait for it to hold still
+      if fp != @pending && !urgent   # changed since the last look: wait for it to hold still
         @pending = fp
         return
       end
-      post(link, mons, fp, now)
+      post(link, mons, fp, now, urgent)
+    end
+
+    # Posts now, wherever the player is (a menu, the save screen), not at the next overworld look: after a save, and
+    # as the debug menu closes, so the bot hears of it at once. A post already on its way
+    # leaves it to the next overworld frame. Never raises into the game.
+    def now
+      return if @off
+      @urgent = true
+      look
+    rescue StandardError => e
+      @off = true
+      echoln("Draft tracker switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
     end
 
     def busy?
@@ -95,6 +116,7 @@ module DraftTracker
       id = DraftGame.player_id
       claim(id, links, true) unless id.nil?
       @link_stamp = nil
+      now
     rescue StandardError
       nil
     end
@@ -203,8 +225,9 @@ module DraftTracker
       [json, 'pc.json', 'application/json']
     end
 
-    def post(link, mons, fp, now)
-      @last_post = now
+    # An urgent post leaves the gap before the next routine one as it was: it's on top of them, not one of them.
+    def post(link, mons, fp, now, urgent = false)
+      @last_post = now unless urgent
       watch, events, sent, led = DraftWatch.payload
       body, name, type = file_for(payload(link, mons, watch))
       note = "#{link['trainer']}: #{mons[0].length} in the party, #{mons[1].length} in the boxes"
