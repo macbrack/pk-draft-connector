@@ -32,10 +32,9 @@ Dir.mktmpdir do |dir|
     check("a new link file waits for the player to save", posts.empty? && !File.exist?(T::CLAIMS_FILE))
     T.saved
     check("saving claims it for the playthrough saved", File.read(T::CLAIMS_FILE) == "c0de 111\n")
-    look.(1006)
-    check("a change waits one more look to hold still", posts.empty?)
-    look.(1009)
-    check("then posts to the link's webhook", posts.length == 1 && posts[0][0] == "https://discord.com/api/webhooks/1/x")
+    T.thread&.join
+    check("and the save is posted at once, to the link's webhook",
+          posts.length == 1 && posts[0][0] == "https://discord.com/api/webhooks/1/x")
     url, body, name, note = posts[0]
     data = JSON.parse(Zlib.gunzip(body))
     check("gzipped JSON with the link code and trainer", name == "pc.json.gz" && data["v"] == 1 &&
@@ -49,9 +48,12 @@ Dir.mktmpdir do |dir|
 
     $Trainer.party[0].level = 13
     look.(1040)
-    check("a change waits the minimum gap after the last post", posts.length == 1)
-    look.(1060); look.(1063)
-    check("a level up is sent", posts.length == 2 && JSON.parse(Zlib.gunzip(posts[1][1]))["party"][0]["l"] == 13)
+    check("a change waits one more look to hold still", posts.length == 1)
+    look.(1043)
+    check("then a level up is sent", posts.length == 2 && JSON.parse(Zlib.gunzip(posts[1][1]))["party"][0]["l"] == 13)
+    $Trainer.party[0].level = 14
+    look.(1048); look.(1051)
+    check("a change waits the minimum gap after the last post", posts.length == 2)
 
     $game_switches[:NotPlayerCharacter] = true
     $Trainer.party << Mon.new(25, :PIKACHU, 0, 30, false)
@@ -235,6 +237,15 @@ Dir.mktmpdir do |dir|
           card.to_s)
     look.(5600); look.(5603)
     check("and only once", posts.length == n + 5)
+
+    $Trainer.party[0].level = 60
+    T.urgent = true
+    look.(5604)
+    check("something urgent is posted on the first look, inside the minimum gap", posts.length == n + 6 &&
+          JSON.parse(Zlib.gunzip(posts[-1][1]))["party"][0]["l"] == 60)
+    T.urgent = true
+    look.(5605)
+    check("and with nothing new, nothing is sent, and it's done with", posts.length == n + 6 && !T.urgent)
   end
 end
 
@@ -246,9 +257,13 @@ class Scene_Map; def update; @ran = (@ran || 0) + 1; end; attr_reader :ran; end
 scene = Scene_Map.new
 (T::CHECK_EVERY * 2).times { scene.update }
 check("Scene_Map#update runs and looks every #{T::CHECK_EVERY} frames", scene.ran == T::CHECK_EVERY * 2 && looks == 2)
+T.urgent = true
+scene.update
+check("something urgent is looked at on the next frame", looks == 3)
+T.urgent = false
 T.singleton_class.send(:define_method, :look) { |*a| looks += 1; raise NoMethodError, "broken" }
 (T::CHECK_EVERY * 3).times { scene.update }
-check("a tracker fault switches it off instead of stopping the game", T.off && looks == 3 && scene.ran == T::CHECK_EVERY * 5)
+check("a tracker fault switches it off instead of stopping the game", T.off && looks == 4 && scene.ran == T::CHECK_EVERY * 5 + 1)
 
 
 # Saving claims the link (Scripts/SaveLoad.rb: the top-level pbSave, true once the file is written).
