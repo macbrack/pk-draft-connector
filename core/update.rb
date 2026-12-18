@@ -1,0 +1,154 @@
+# Draft update: a draft that requires the newest connector (the bot's `/fairplay require_update:`) says so on the
+# roster message this game already reads (core/roster.rb), as an embed beside the roster:
+#
+#   draft-update v1 <version> <block at>
+#
+# While this connector is older than <version>, the player is told on the overworld as soon as the game learns it,
+# once each time the game starts, and after every battle; from <block at> (unix time, an hour after the release came
+# out) the player's own Pokemon can't battle until they install it (each game's battle.rb asks `locked?` through
+# DraftRoster.keeping? and battles?). Only battles: nothing outside them changes (MacLeod's rule). A link battle
+# against another player's game is never blocked, as with the roster.
+#
+# The last requirement read for each roster message is kept in `draft_update.txt` next to the link files, so it
+# holds offline and from the first battle after a restart. No embed (the draft doesn't require it, or the bot
+# predates it) means nothing to do. The contract: poke-drafter docs/game-sync-spec.md, section 7.
+module DraftUpdate
+  PREFIX = 'draft-update v1 '
+  CACHE_FILE = 'draft_update.txt'
+  CHECK_EVERY = 120          # map frames between looks for a moment to tell the player (about 3 s at 40 fps)
+  CACHE_KEEP = 8             # requirements kept on disk (one per link in use, as the roster's)
+
+  @need = nil                # [version, block at] of the roster message read last, nil while there's none
+  @due = true                # the player hasn't been told since the game started, the requirement came or a battle
+  @frames = 0
+
+  class << self
+    attr_accessor :need, :due, :off, :told_locked
+
+    # The requirement in a roster message's JSON (Discord's answer), nil when it carries none.
+    def parse(body)
+      m = body.to_s.match(/"description"\s*:\s*"#{Regexp.escape(PREFIX)}(\d+\.\d+\.\d+) (\d+)"/)
+      m && [m[1], m[2].to_i]
+    end
+
+    # A roster message was read (background thread): its requirement, kept for that message. A new or changed
+    # requirement is told at the next safe moment.
+    def read(roster_id, body)
+      need = parse(body)
+      if need != @need
+        @due = true
+        @told_locked = false
+      end
+      @need = need
+      save_cache(roster_id, need)
+    end
+
+    # The link changed (core/roster.rb): the requirement last read for its roster message, or none.
+    def load(roster_id)
+      @need = roster_id ? cached[roster_id] : nil
+      @due = true
+      @told_locked = false
+    end
+
+    # Whether this connector is older than the one the draft requires. A build without a release version (a test
+    # build) never is.
+    def outdated?
+      return false if @need.nil?
+      have = version(DraftGame.connector_version)
+      !have.nil? && (have <=> version(@need[0])) == -1
+    end
+
+    # Whether the hour to update is up: the player's own Pokemon can't battle.
+    def locked?(now = Time.now.to_i)
+      outdated? && now >= @need[1]
+    end
+
+    def version(text)
+      m = text.to_s.match(/\A(\d+)\.(\d+)\.(\d+)\z/)
+      m && m.captures.map(&:to_i)
+    end
+
+    # What the player is told: before the hour is up, how long they have; after, that battles wait for it.
+    def message(now = Time.now.to_i)
+      if locked?(now)
+        _INTL("Your Pokémon can't battle until you update the Pokémon Draft Connector to {1}. Get it with " \
+              "/connector in Discord.", @need[0])
+      else
+        mins = [(@need[1] - now + 59) / 60, 1].max
+        _INTL("Pokémon Draft Connector {1} is out. Update within {2} minutes, or your Pokémon can't battle until " \
+              "you do. Get it with /connector in Discord.", @need[0], mins)
+      end
+    end
+
+    # A battle ended (each game's battle.rb): tell the player again at the next safe moment.
+    def battled
+      @due = true
+    end
+
+    # Called once per map frame: tells the player when it's due (and once more as the hour runs out), the connector
+    # is out of date and nothing else is on screen.
+    def tick
+      return if @off
+      @frames += 1
+      return if @frames < CHECK_EVERY
+      @frames = 0
+      return unless outdated?
+      locked = locked?
+      @due = true if locked && !@told_locked
+      return unless @due && quiet?
+      @due = false
+      @told_locked = locked
+      say(message)
+    rescue StandardError => e
+      @off = true   # a fault must never stop the game: switch off for this session, so it never raises twice
+      echoln("Draft update switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+    end
+
+    # The overworld with nothing going on: no event running, no message up, the player standing still.
+    def quiet?
+      return false if $game_temp.nil? || $game_player.nil? || DraftGame.other_character?
+      return false if $game_temp.respond_to?(:message_window_showing) && $game_temp.message_window_showing
+      return false if $game_player.respond_to?(:moving?) && $game_player.moving?
+      interpreter = $game_system.respond_to?(:map_interpreter) ? $game_system.map_interpreter : nil
+      !(interpreter.respond_to?(:running?) && interpreter.running?)
+    end
+
+    # Rejuvenation and Reborn define Kernel.pbMessage; Tectonic a private pbMessage every object has.
+    def say(text)
+      Kernel.respond_to?(:pbMessage) ? Kernel.pbMessage(text) : pbMessage(text)
+    end
+
+    # The cache: one "<roster message id> <version> <block at>" line per roster read last.
+    def cached
+      return {} unless File.exist?(CACHE_FILE)
+      File.read(CACHE_FILE).split("\n").map(&:split)
+          .select { |id, v, at| id.to_s.match?(/\A\d+\z/) && version(v) && at.to_s.match?(/\A\d+\z/) }
+          .map { |id, v, at| [id, [v, at.to_i]] }.to_h
+    rescue SystemCallError
+      {}
+    end
+
+    def save_cache(roster_id, need)
+      kept = cached
+      return if kept[roster_id] == need
+      kept.delete(roster_id)
+      lines = kept.to_a.last(CACHE_KEEP - 1)
+      lines << [roster_id, need] if need
+      File.write("#{CACHE_FILE}.tmp", lines.map { |id, (v, at)| "#{id} #{v} #{at}\n" }.join)
+      File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
+    rescue StandardError
+      nil   # a read-only folder: the requirement still holds for this session
+    end
+  end
+
+  module SceneHook
+    def update
+      super
+      DraftUpdate.tick
+    end
+  end
+end
+
+class Scene_Map
+  prepend DraftUpdate::SceneHook
+end

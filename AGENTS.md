@@ -19,6 +19,9 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 - `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
   through each game's `SaveHook` in `game.rb`; never on load), the payload, when to post.
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
+- `core/update.rb`, `DraftUpdate`: a draft's required connector version, read beside the roster (an embed on the
+  same message), kept in `draft_update.txt`; tells the player on a quiet overworld and, past the time the bot gives,
+  keeps their Pokemon out of battles (`DraftRoster.keeping?`, `battles?`, which every game's `battle.rb` asks).
 - `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
