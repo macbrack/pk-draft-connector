@@ -10,6 +10,9 @@
 # Several link files can sit side by side (two players, or one in two drafts), each claimed by its own save. A new
 # /gamelink has a new code, so it waits for a save again. Each game's adapter calls `saved` after a save succeeds.
 #
+# Each post also carries the fair play watch's report (core/watch.rb, `watch`), which is trimmed once the post is
+# accepted.
+#
 # What the game holds comes from its adapter (DraftGame, one per game): the party and boxes, the badges and the
 # trainer card as the game draws it, for the bot's Trainer info and its badge level cap.
 #
@@ -58,7 +61,8 @@ module DraftTracker
       return if link.nil?
       mons = collect
       return if mons.nil?
-      fp = mons.hash
+      DraftWatch.look(link, DraftGame.held)
+      fp = [mons, DraftWatch.fingerprint].hash
       return if fp == @sent
       if fp != @pending      # changed since the last look: wait for it to hold still
         @pending = fp
@@ -177,7 +181,8 @@ module DraftTracker
                            'champion' => (true if mons[4])).compact
     end
 
-    def payload(link, mons)
+    # The post's JSON, with the fair play watch's report (DraftWatch.payload).
+    def payload(link, mons, watch)
       party, boxes = mons
       str = DraftHTTP.method(:json_str)
       mon = ->(m) { "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}}" }
@@ -186,7 +191,7 @@ module DraftTracker
       end
       "{\"v\":1,\"code\":#{str.(link['code'])},\"name\":#{str.(DraftGame.trainer_name)}," \
         "\"badges\":#{DraftGame.badge_count.to_i},\"party\":[#{party.map(&mon).join(',')}]," \
-        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}}}"
+        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}}"
     end
 
     # The file and its name: gzipped when the engine has Zlib and the client sends binary, plain JSON otherwise
@@ -200,10 +205,12 @@ module DraftTracker
 
     def post(link, mons, fp, now)
       @last_post = now
-      body, name, type = file_for(payload(link, mons))
+      watch, events, files, led = DraftWatch.payload
+      body, name, type = file_for(payload(link, mons, watch))
       note = "#{link['trainer']}: #{mons[0].length} in the party, #{mons[1].length} in the boxes"
       @thread = Thread.new do
         if DraftHTTP.post_file(link['webhook'], note, body, name, type)
+          DraftWatch.acked(events, files, led)
           @sent = fp
         else
           @last_post = now + RETRY_AFTER - MIN_GAP   # the next try waits a minute
