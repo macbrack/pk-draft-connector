@@ -3,8 +3,8 @@
 # draft and tells its admins.
 #
 # What it reports:
-# - Debug: whether the game runs in debug mode, every debug menu command chosen, and every Pokemon changed through
-#   the debug menu (and which of its details changed).
+# - Debug: whether the game runs in debug mode, every debug menu command chosen and what the menu changed about the
+#   money, badges and items, and every Pokemon changed through the debug menu (and which of its details changed).
 # - Pokemon that come from nowhere: each new Pokemon in the party, boxes or day care, with where it came from. Every
 #   Pokemon the game makes is stamped as it's made (made in the debug menu, in a trade, or in play), so one with no
 #   stamp was made outside the game (a save editor) or before the connector was installed; a second copy of a
@@ -25,7 +25,7 @@
 #
 # What happened waits in the save (on $PokemonGlobal, so a save carries what it saw) until a post that carried it is
 # accepted, so quitting before a post loses nothing that was kept. Nothing here may raise into the game (AGENTS.md
-# rule 1): each hook guards itself, and a fault switches the watch off for the session.
+# rule 1): each hook guards itself, and a fault switches the watch off for the session (and the posts say so).
 module DraftWatch
   KEEP = 200                 # events waiting at most; past that the oldest go (counted in 'dropped')
   PER_POST = 50              # events in one post
@@ -38,6 +38,7 @@ module DraftWatch
   @files_sent = false
   @acked = 0                 # events the last accepted post carried, trimmed on the next look
   @baseline_acked = false    # the last accepted post carried the save's baseline: dropped on the next look
+  @urgent = false            # something an admin should hear of at once was noted since the last look
   @won = nil                 # the last trainer battle won that no badge has followed yet (`fought`)
   @switches = 0              # free switches taken in the battle under way (`free_switch`)
 
@@ -95,6 +96,7 @@ module DraftWatch
       # and the badges the player had then, so the bot can say how far into the game it happened
       event = { 'k' => kind, 't' => DraftGame.play_time.to_i, 'b' => DraftGame.badges.length,
                 'i' => rand(2**32).to_s(16) }.merge(fields)
+      @urgent = true if urgent_kind?(kind, fields)
       led['events'] << event
       led['serial'] += 1
       if led['events'].length > KEEP
@@ -106,6 +108,18 @@ module DraftWatch
       fault(e)
     end
 
+    # Everything but play's own: a Pokemon caught, gifted or got from one of the game's characters, and such a trade.
+    def urgent_kind?(kind, fields)
+      !(kind == 'new' && %w[game trade].include?(fields['o'])) && !(kind == 'trade' && !fields['online'])
+    end
+
+    # Whether something urgent was noted since this was last asked (DraftTracker posts it without waiting).
+    def urgent?
+      was = @urgent
+      @urgent = false
+      was
+    end
+
     # Guards a hook: a fault switches the watch off for this session and never reaches the game.
     def guard
       return nil if @off
@@ -114,8 +128,10 @@ module DraftWatch
       fault(e)
     end
 
+    # The fault is sent with every post after it (`fault`), so the admins know the watch saw nothing more this session.
     def fault(e)
       @off = true
+      @fault = "#{e.class}: #{e.message}"[0, 120]
       echoln("Draft fair play switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
       nil
     end
@@ -278,17 +294,31 @@ module DraftWatch
         'codes' => fight['settings']['codes'], 'team' => fight['team'] }.compact
     end
 
-    # Called as a battle starts: the first battle after the settings changed is reported, with them.
+    # Called as a battle starts: the first battle after the settings changed is reported, with them, and the player's
+    # own undrafted Pokemon taken into it (battles block them, so taking one in is worth a look), each once a session.
     def battle(vs, online)
       @switches = 0
       guard do
         led = ledger
-        next if led.nil? || online || !led['battle_due']
+        next if led.nil? || online
+        undrafted_in_battle(vs)
+        next unless led['battle_due']
         led['battle_due'] = false
         now = led['settings'] || settings
         note('battle', { 'vs' => vs, 'map' => DraftGame.map_name, 'difficulty' => now['difficulty'],
                          'codes' => now['codes'] }.compact)
       end
+    end
+
+    def undrafted_in_battle(vs)
+      return unless DraftRoster.in_force?
+      @warned ||= {}
+      team = DraftRoster.own(DraftGame.party).reject do |p|
+        DraftGame.egg?(p) || DraftRoster.drafted?(DraftGame.entry(p)[0]) || @warned[DraftGame.mon_id(p) || p.object_id]
+      end
+      return if team.empty?
+      team.each { |p| @warned[DraftGame.mon_id(p) || p.object_id] = true }
+      note('undrafted', 'vs' => vs, 'team' => team.map { |p| mon_fields(p) })
     end
 
     # Called as the player takes a free switch (each game's watch.rb knows the engine's offer of one).
@@ -382,7 +412,7 @@ module DraftWatch
     def fingerprint
       led = ledger
       return nil unless led
-      [led['serial'], led['settings'], led['last_save'], !@files.nil?, [led['events'].length - PER_POST, 0].max]
+      [led['serial'], led['settings'], led['last_save'], !@files.nil?, [led['events'].length - PER_POST, 0].max, @off]
     end
 
     # The "watch" object of a post, how many events it carries, whether it carries the files, and the save's record
@@ -398,6 +428,7 @@ module DraftWatch
       out['saved'] = { 'at' => at.to_i, 'play' => play.to_i, 'count' => count.to_i } if at
       out['files'] = @files if @files && !@files_sent
       out['baseline'] = led['baseline'] if led['baseline']
+      out['fault'] = @fault if @off && @fault
       [out.compact, events.length, %w[files baseline].select { |k| out.key?(k) }, ledger]
     end
 
@@ -417,13 +448,46 @@ module DraftWatch
 
     # ---- what the game's hooks call ----
 
-    # The debug menu: opening it, and everything made while it's open, is debug.
+    # The debug menu: opening it, and everything made while it's open, is debug. What it changed about the money,
+    # badges and items is its own event as it closes ('changes'), and the report goes out at once.
     def debug_menu
-      note('debug_menu', 'c' => 'open')
+      opened = note('debug_menu', 'c' => 'open')
+      before = holdings if opened
       within('debug') { yield }
+    ensure
+      after = holdings if before
+      guard do
+        changes = holdings_changed(before, after)
+        note('debug_menu', changes.merge('c' => 'changes')) unless changes.empty?
+      end if after
+      DraftTracker.now if opened
     end
 
-    # The debug screen for one Pokemon: what it changed (the Pokemon's instance variables, by name).
+    # The money, badges and items (each item's count, the bag and the PC together), to see what the debug menu
+    # changed. Read only as it opens and closes. Like the baseline, one that can't be read is left out rather than
+    # switching the whole watch off.
+    def holdings
+      return nil if @off
+      counts = Hash.new(0)
+      DraftGame.items.each { |_place, list| list.each { |name, n| counts[name] += n.to_i } }
+      { 'money' => DraftGame.money.to_i, 'badges' => DraftGame.badges.length, 'items' => counts }
+    rescue StandardError => e
+      echoln("Draft fair play: no holdings: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      nil
+    end
+
+    # What changed between two `holdings`: money and badges as [before, after], items as [name, more or fewer].
+    def holdings_changed(before, after)
+      out = {}
+      %w[money badges].each { |k| out[k] = [before[k], after[k]] if before[k] != after[k] }
+      items = (before['items'].keys | after['items'].keys).map { |n| [n, after['items'][n] - before['items'][n]] }
+      items.reject! { |_, d| d.zero? }
+      out['items'] = items.first(50) unless items.empty?
+      out
+    end
+
+    # The debug screen for one Pokemon: what it changed (the Pokemon's instance variables, by name). It's urgent, but
+    # waits for the player to leave the menus (the next overworld look), so a run of edits goes out as one report.
     def pokemon_debug(pkmn)
       before = guard { snapshot(pkmn) }
       within('debug') { yield }

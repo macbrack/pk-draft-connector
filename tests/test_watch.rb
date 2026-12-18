@@ -46,11 +46,16 @@ class CommandList
   def initialize(keys) @keys = keys end
   def getCommand(index) @keys[index] end
 end
-def pbDebugMenu
-  cmd = CommandList.new(%w[warp addpokemon]).getCommand(1)
+# Its Set Money and Add Item commands (Debug.rb's setmoney, additem) change the money and the bag.
+def pbDebugMenu(pick = 1)
+  cmd = CommandList.new(%w[warp addpokemon setmoney additem]).getCommand(pick)
   $Trainer.party << Mon.new(:MEW, 50) if cmd == 'addpokemon'
+  $Trainer.money = 999_999 if cmd == 'setmoney'
+  $bag_counts[:RARECANDY] = 99 if cmd == 'additem'
 end
+# Reborn's EV/IV screen (AllGen's patch/Mods/Debug.rb) sets one value in place: pkmn.ev[stat] = n.
 def pbPokemonDebug(origin, pkmn, pkmnid = nil, selected = nil, heldpoke = nil)
+  return pkmn.ev[1] = 252 if $ev_edit
   pkmn.iv = [31] * 6
   $Trainer.party << Marshal.load(Marshal.dump(pkmn)) if $duplicate   # the debug screen's Duplicate
 end
@@ -87,6 +92,10 @@ class PokeBattle_Battle
 end
 Foe = Struct.new(:name, :title) { def fullname; "#{title || 'Gym Leader'} #{name}"; end }
 
+# The tracker's post-now (core/tracker.rb), counted: the debug menu and screen ask for one as they close.
+$posts_now = 0
+DraftTracker.define_singleton_method(:now) { $posts_now += 1 }
+
 LINK = { 'trainer' => 'Aby', 'code' => 'c0de' }
 look = -> { W.look(LINK, DraftGame.held) }
 events = -> { W.ledger['events'] }
@@ -96,9 +105,9 @@ take = -> { out = events.().dup; W.acked(out.length, [], W.ledger); look.(); out
 # ---- the first look ----
 $Trainer.party[0].iv = [1, 2, 3, 4, 5, 6]   # HP, Atk, Def, SpA, SpD, Spe, as calcStats reads them
 # the bag lists each item once in its pocket and counts it (pbQuantity); the PC's store keeps [item, count]
-bag_counts = { POTION: 3, REPEL: 0, TM01: 1 }
-$PokemonBag = Struct.new(:pockets).new([nil, %i[POTION REPEL], [], [:TM01]])
-$PokemonBag.define_singleton_method(:pbQuantity) { |item| bag_counts[item].to_i }
+$bag_counts = { POTION: 3, REPEL: 0, TM01: 1 }
+$PokemonBag = Struct.new(:pockets).new([nil, %i[POTION REPEL RARECANDY], [], [:TM01]])
+$PokemonBag.define_singleton_method(:pbQuantity) { |item| $bag_counts[item].to_i }
 PCItems = Struct.new(:items)
 $PokemonGlobal.pcItemStorage = PCItems.new([[:REVIVE, 2]])
 look.()
@@ -125,20 +134,37 @@ look.()
 check("honest play with nothing new reports nothing", events.().empty?)
 
 # ---- Pokemon from nowhere ----
+W.urgent?   # what came before is done with
 caught = Mon.new(:RATTATA, 5)
 $Trainer.party << caught
 look.()
 e = take.()
 check("a Pokemon made in play is new, from the game", e.length == 1 && e[0]['k'] == 'new' && e[0]['o'] == 'game' &&
       e[0]['s'] == 'RATTATA' && e[0]['d'] == 19, e.inspect)
+check("and is nothing urgent: it rides the next routine post", !W.urgent?)
+
 
 pbDebugMenu
+check("closing the debug menu posts at once", $posts_now == 1)
+check("and what it noted is urgent, once", W.urgent? && !W.urgent?)
 look.()
 e = take.()
 check("the debug menu is reported as opened, with the command chosen",
       e.select { |x| x['k'] == 'debug_menu' }.map { |x| x['c'] } == %w[open addpokemon], e.inspect)
 check("and a Pokemon it made is new, from the debug menu",
       e.any? { |x| x['k'] == 'new' && x['o'] == 'debug' && x['s'] == 'MEW' })
+check("a menu that changed no money, badges or items notes no changes", e.none? { |x| x['c'] == 'changes' }, e.inspect)
+
+pbDebugMenu(2)
+pbDebugMenu(3)
+look.()
+e = take.()
+changes = e.select { |x| x['c'] == 'changes' }
+check("what the debug menu changed is noted as it closes: the money as before and after",
+      changes[0]['money'] == [500, 999_999] && !changes[0].key?('items') &&
+      e.map { |x| x['c'] } == %w[open setmoney changes open additem changes], e.inspect)
+check("and each item it added or took, by how many",
+      changes[1]['items'] == [['RARECANDY', 99]] && !changes[1].key?('money'), changes.inspect)
 check("a command list outside the debug menu isn't reported", CommandList.new(%w[x]).getCommand(0) == 'x' && events.().empty?)
 
 pbPokemonDebug(nil, caught)
@@ -146,6 +172,16 @@ look.()
 e = take.()
 check("the debug screen is reported with what it changed", e.length == 1 && e[0]['k'] == 'debug_pokemon' &&
       e[0]['c'] == ['iv'] && e[0]['s'] == 'RATTATA', e.inspect)
+
+asked = $posts_now
+$ev_edit = true
+pbPokemonDebug(nil, caught)
+$ev_edit = false
+check("a Pokemon's debug screen is urgent, but waits for the overworld so a run of edits is one report",
+      $posts_now == asked && W.urgent?)
+look.()
+e = take.()
+check("an EV set in place (Reborn's EV/IV screen) is reported as changed", e.map { |x| x['c'] } == [['ev']], e.inspect)
 
 $duplicate = true
 pbPokemonDebug(nil, caught)
@@ -200,6 +236,20 @@ e = take.()
 check("a change again: what went off and on, then the next battle (a wild one)",
       e[0]['off'] == [%w[doublemoney moneybags]] && e[0]['on'] == [['qolcode']] && e[1]['vs'] == 'wild RATTATA',
       e.inspect)
+
+# ---- undrafted Pokemon taken into battle (MacLeod: a warning when one is on the team they battle with) ----
+DraftRoster.instance_variable_set(:@bits, [0b10].pack('C*') + "\0" * 40)   # only Bulbasaur (1) is drafted
+undrafted = $Trainer.party.reject { |p| p.dexnum == 1 }
+PokeBattle_Battle.new([Foe.new('Julia')], []).pbStartBattle
+e = take.()
+check("a battle entered with undrafted Pokemon in the party names them and the opponent",
+      e.length == 1 && e[0]['k'] == 'undrafted' && e[0]['vs'] == 'Gym Leader Julia' &&
+      e[0]['team'].map { |m| m['s'] } == undrafted.map { |p| p.species.to_s }, e.inspect)
+PokeBattle_Battle.new([Foe.new('Julia')], []).pbStartBattle
+check("each one once a session", events.().empty?)
+PokeBattle_Battle.new(nil, [], true).pbStartBattle
+check("an online battle blocks nothing, so it's never reported", events.().empty?)
+DraftRoster.instance_variable_set(:@bits, nil)
 
 # ---- difficulty (the AllGen mod's Battle Mode) ----
 # patch/Mods/AllGen Reborn.rb: the option, and the switches battles read, set from it as a save loads and as it
@@ -455,4 +505,6 @@ check("a baseline that can't be read is left out, and the watch carries on", !W.
 DraftGame.define_singleton_method(:mon_id) { |_| raise 'boom' }
 look.()
 check("a fault in the watch switches it off, and never reaches the game", W.off)
+check("and every post after it says so, with the fault, so the admins know it saw nothing more",
+      W.payload[0]['fault'] == 'RuntimeError: boom' && W.fingerprint.last == true, W.payload[0].inspect)
 check("the game's own methods still run under its hooks", saveNew == true && pbStartTrade(0, :MEW, 'M', 'Joey').is_a?(Mon))
