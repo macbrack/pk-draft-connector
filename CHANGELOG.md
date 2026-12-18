@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1 - 2026-12-18
+- Fair play: when more than 50 things wait to be reported, the rest go out in the next post instead of waiting for something new to happen.
+- Fair play: a failure while reading the game's files can no longer stop the game.
+
 ## 1.8.0 - 2026-12-18
 - For league admins: the first time the connector sees a save, it sends a full snapshot of it (every Pokemon with its level, nature, ability, item, moves, IVs, EVs and stats; the bag and PC items; money, badges and play time), so a game linked partway through shows what was there before.
 
