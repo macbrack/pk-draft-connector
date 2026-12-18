@@ -16,7 +16,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 ## Layout (one owner per concept)
 - `core/http.rb`, `DraftHTTP`: the only network code. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
-- `core/tracker.rb`, `DraftTracker`: link files, claims, the payload, when to post.
+- `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
+  through each game's `SaveHook` in `game.rb`; never on load), the payload, when to post.
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
 - `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
@@ -24,13 +25,15 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
   game defines the same methods; core calls nothing else game-specific.
 - `games/rebornverse/`: what Reborn and Rejuvenation share (the same engine): most of `DraftGame`, and in `marks.rb`
   who gets a mark and the battle banners. Their own `game.rb` adds only `other_character?`, `player_id` and
-  `badge_art`; their `marks.rb` draws on their screens and defines `catchable?`.
+  `badge_art`; `watch.rb` holds the engine's fair play hooks; their `marks.rb` draws on their screens and defines `catchable?`.
 - `core/watch.rb`, `DraftWatch`: fair play (poke-drafter's game-sync-spec.md section 8): what the game saw, kept as a
   record in the save (`$PokemonGlobal`'s `@draft_watch`) and sent as the post's `watch`, trimmed once a post is
-  accepted, and the save's baseline (every Pokemon in detail, the items, money, badges) the first time it sees a save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, saving,
+  accepted, and the save's baseline (every Pokemon in detail, the items, money, badges) the first time it sees a
+  save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, saving,
   loading and trades are each game's hooks (`games/<game>/watch.rb`, with the engine's shared ones in
   `games/rebornverse/watch.rb`), which also give the game's difficulty, codes and code packs (`fair_settings`,
-  `code_packs`), its file digests (`game_files`) and the baseline's reads (`places`, `mon_detail`, `items`). It only reports: the bot judges.
+  `code_packs`), its file digests (`game_files`) and the baseline's reads (`places`, `mon_detail`, `items`). It
+  only reports: the bot judges.
 - `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks. Rejuvenation blocks with the engine's
   battle-only `unusable` flag; Reborn and Tectonic have none, so a battle-long mark does it (Reborn: the battle's own
   count, first send-out and switch checks; Tectonic: `Pokemon#able?`).

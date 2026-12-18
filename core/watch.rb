@@ -35,7 +35,7 @@ module DraftWatch
   @baseline_acked = false    # the last accepted post carried the save's baseline: dropped on the next look
 
   class << self
-    attr_accessor :off, :files, :files_sent
+    attr_accessor :off, :files
     attr_reader :context
 
     # A random id for this launch of the game, so the bot can tell one sitting from the next.
@@ -269,7 +269,12 @@ module DraftWatch
       parts = DraftGame.held.map { |p| DraftGame.mon_digest(p) }
       parts << DraftGame.money.to_i
       text = Marshal.dump(parts)
-      defined?(Zlib) ? Zlib.crc32(text).to_s(16) : text.sum(32).to_s(16)
+      crc(text).to_s(16)
+    end
+
+    # A checksum of some text: crc32 where the engine has Zlib, else Ruby's own sum.
+    def crc(text)
+      defined?(Zlib) ? Zlib.crc32(text) : text.sum(32)
     end
 
     # ---- the game's files ----
@@ -279,14 +284,14 @@ module DraftWatch
       return if @files || @files_thread
       @files_thread = Thread.new do
         @files = DraftGame.game_files
-      rescue StandardError
+      rescue StandardError, ScriptError   # a thread's exception would stop the game
         @files = { 'game' => nil, 'mods' => [] }
       end
     end
 
     def file_digest(path)
       data = File.binread(path)
-      format('%08x-%x', defined?(Zlib) ? Zlib.crc32(data) : data.sum(32), data.bytesize)
+      format('%08x-%x', crc(data), data.bytesize)
     end
 
     # ---- the post ----

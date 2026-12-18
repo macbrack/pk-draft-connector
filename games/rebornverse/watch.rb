@@ -136,7 +136,7 @@ module DraftGame
       scripts = (Dir.glob('Scripts/**/*.rb').sort + ['Data/Scripts.rxdata']).select { |f| File.file?(f) }
       game = scripts.map { |f| "#{f}=#{DraftWatch.file_digest(f)}" }.join("\n")
       mods = Dir.glob('patch/{Mods,Data}/**/*').sort.select { |f| File.file?(f) && f != DRAFT_SCRIPT }
-      { 'game' => format('%08x', defined?(Zlib) ? Zlib.crc32(game) : game.sum(32)),
+      { 'game' => format('%08x', DraftWatch.crc(game)),
         'mods' => mods.map { |f| [f, DraftWatch.file_digest(f)] } }
     end
   end
