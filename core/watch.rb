@@ -11,6 +11,8 @@
 #   Pokemon the player already has is a duplicate. Evolution's own copy (Shedinja) is stamped as made in play.
 # - Settings: the game's difficulty and every code (password) that's on, each time, and the first battle after any
 #   of them changed, with the settings it was fought under.
+# - Important wins: each gym (a trainer battle won, then a badge), Elite Four member, Champion and the game's other
+#   big fights (DraftGame.big_fight), with the team that won and the settings it was won under.
 # - Play without the connector: each save it writes records the play time and save count; a save loaded later that
 #   has more of either was played (and saved) without the connector, and the difference is reported. A save whose
 #   Pokemon or money differ from what was written was changed outside the game.
@@ -26,6 +28,7 @@ module DraftWatch
   KEEP = 200                 # events waiting at most; past that the oldest go (counted in 'dropped')
   PER_POST = 50              # events in one post
   SLACK = 5                  # seconds of play time a save and its load may differ by
+  BADGE_AFTER = 600          # seconds of play a badge may come after the battle that won it
 
   @context = nil             # what the game is doing that makes Pokemon: ['debug'], ['trade', who], ['online', who]
   @session = nil
@@ -34,6 +37,7 @@ module DraftWatch
   @acked = 0                 # events the last accepted post carried, trimmed on the next look
   @baseline_acked = false    # the last accepted post carried the save's baseline: dropped on the next look
   @urgent = false            # something an admin should hear of at once was noted since the last look
+  @won = nil                 # the last trainer battle won that no badge has followed yet (`fought`)
 
   class << self
     attr_accessor :off, :files
@@ -85,8 +89,10 @@ module DraftWatch
       return nil if @off
       led = ledger!
       return nil if led.nil?
-      # every event has an id, so the bot can tell one sent again (the save it waited in loaded again) from a new one
-      event = { 'k' => kind, 't' => DraftGame.play_time.to_i, 'i' => rand(2**32).to_s(16) }.merge(fields)
+      # every event has an id, so the bot can tell one sent again (the save it waited in loaded again) from a new one,
+      # and the badges the player had then, so the bot can say how far into the game it happened
+      event = { 'k' => kind, 't' => DraftGame.play_time.to_i, 'b' => DraftGame.badges.length,
+                'i' => rand(2**32).to_s(16) }.merge(fields)
       @urgent = true if urgent_kind?(kind, fields)
       led['events'] << event
       led['serial'] += 1
@@ -144,6 +150,7 @@ module DraftWatch
         trim(led)
         scan(led, mons)
         settings_changed(led)
+        badge_won
         files_later
       end
     end
@@ -232,6 +239,58 @@ module DraftWatch
                         'on' => is - was, 'off' => was - is }.reject { |_, v| v.nil? || v == [] })
     end
 
+    # ---- important wins ----
+
+    # Called as a trainer battle of the player's own starts: who it's against, the team going in (each Pokemon with
+    # its held item and moves) and the settings it's fought under, kept until it's over.
+    def fight(vs)
+      guard do
+        next nil if DraftGame.other_character?
+        team = DraftGame.party.reject { |p| DraftGame.egg?(p) }.map do |p|
+          detail = DraftGame.mon_detail(p)
+          mon_fields(p).merge('item' => detail['item'], 'moves' => detail['moves']).compact
+        end
+        { 'vs' => vs, 'map' => DraftGame.map_name, 'team' => team, 'settings' => settings,
+          'badges' => DraftGame.badges, 't' => DraftGame.play_time.to_i }
+      end
+    end
+
+    # Called as that battle ends with the engine's decision (1: won). An Elite Four member, the Champion or another of
+    # the game's big fights is reported at once; any other win waits for a badge (`badge_won`).
+    def fought(fight, decision)
+      guard do
+        next if fight.nil? || decision != 1
+        kind = big_fight(fight['vs'])
+        @won = kind ? nil : fight
+        note('win', win_fields(fight, kind)) if kind
+      end
+    end
+
+    # Elite Four members and Champions by the title their trainer type gives them (the name the battle shows), then
+    # the game's own list.
+    def big_fight(vs)
+      return 'champion' if vs =~ /\bChampion\b/
+      return 'elite4' if vs =~ /\bElite Four\b/
+      DraftGame.big_fight?(vs) ? 'boss' : nil
+    end
+
+    # A badge that came soon after a trainer battle was won (the game hands it over as the leader's event ends): that
+    # was the gym. Seen on the overworld look.
+    def badge_won
+      won = @won
+      return if won.nil?
+      return @won = nil unless (DraftGame.play_time.to_i - won['t']).between?(0, BADGE_AFTER)
+      got = DraftGame.badges - won['badges']
+      return if got.empty?
+      @won = nil
+      note('win', win_fields(won, 'gym').merge('badge' => got.min))
+    end
+
+    def win_fields(fight, kind)
+      { 'vs' => fight['vs'], 'kind' => kind, 'map' => fight['map'], 'difficulty' => fight['settings']['difficulty'],
+        'codes' => fight['settings']['codes'], 'team' => fight['team'] }.compact
+    end
+
     # Called as a battle starts: the first battle after the settings changed is reported, with them, and the player's
     # own undrafted Pokemon taken into it (battles block them, so taking one in is worth a look), each once a session.
     def battle(vs, online)
@@ -277,6 +336,7 @@ module DraftWatch
     # the game. A game update may convert what a save holds as it loads, so the Pokemon are only compared when the
     # save was written by the same version of the game.
     def loaded
+      @won = nil   # a battle won in the save played before isn't this one's
       guard do
         led = ledger
         next if led.nil? || !led['saved'].is_a?(Array)
@@ -482,11 +542,17 @@ module DraftWatch
     end
   end
 
-  # The first battle after the settings changed (a battle against another player's game is left out).
+  # The first battle after the settings changed, and every trainer battle, to see what it won (a battle against
+  # another player's game is left out of both).
   module BattleHook
     def pbStartBattle(*args)
-      DraftWatch.battle(DraftGame.opponent_of(self), DraftGame.online_battle?(self))
-      super
+      vs = DraftGame.opponent_of(self)
+      online = DraftGame.online_battle?(self)
+      DraftWatch.battle(vs, online)
+      fight = online || !DraftGame.trainer_battle?(self) ? nil : DraftWatch.fight(vs)
+      result = super
+      DraftWatch.fought(fight, instance_variable_get(:@decision) || result) if fight
+      result
     end
   end
 end

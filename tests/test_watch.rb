@@ -77,11 +77,16 @@ def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, online = false, n
 end
 # Battle.rb.
 class PokeBattle_Battle
-  def initialize(opponent, party2, online = false) @opponent, @party2, @online = opponent, party2, online end
+  def initialize(opponent, party2, online = false, outcome = 1)
+    @opponent, @party2, @online, @outcome = opponent, party2, online, outcome
+  end
   def isOnline?; @online; end
-  def pbStartBattle(canlose = false) 1 end
+  def pbStartBattle(canlose = false)
+    yield if block_given?   # what happens during the battle
+    @decision = @outcome    # 1 won, 2 lost
+  end
 end
-Foe = Struct.new(:name) { def fullname; "Gym Leader #{name}"; end }
+Foe = Struct.new(:name, :title) { def fullname; "#{title || 'Gym Leader'} #{name}"; end }
 
 # The tracker's post-now (core/tracker.rb), counted: the debug menu and screen ask for one as they close.
 $posts_now = 0
@@ -145,7 +150,7 @@ check("the debug menu is reported as opened, with the command chosen",
 check("and a Pokemon it made is new, from the debug menu",
       e.any? { |x| x['k'] == 'new' && x['o'] == 'debug' && x['s'] == 'MEW' })
 check("a menu that changed no money, badges or items adds nothing to its event",
-      e.find { |x| x['c'] == 'open' }.keys.sort == %w[c i k t], e.inspect)
+      e.find { |x| x['c'] == 'open' }.keys.sort == %w[b c i k t], e.inspect)
 
 pbDebugMenu(2)
 pbDebugMenu(3)
@@ -241,6 +246,107 @@ check("each one once a session", events.().empty?)
 PokeBattle_Battle.new(nil, [], true).pbStartBattle
 check("an online battle blocks nothing, so it's never reported", events.().empty?)
 DraftRoster.instance_variable_set(:@bits, nil)
+
+# ---- difficulty (the AllGen mod's Battle Mode) ----
+# patch/Mods/AllGen Reborn.rb: the option, and the switches battles read, set from it as a save loads and as it
+# changes in Options.
+Options = Struct.new(:battleMode, :battlestyle)
+def pbCheckDifficultySwitches
+  3.times { |m| $game_switches[3002 + m] = ($Settings.battleMode == m) }
+end
+check("before the game's options load there's no difficulty", W.settings['difficulty'].nil?)
+$Settings = Struct.new(:battlestyle).new(1)
+check("Reborn without the AllGen mod plays as Reborn, with its Battle Style", W.settings['difficulty'] == 'Reborn (Set)')
+$Settings = Options.new(0, 0)
+check("with it, a save from before it set its switches plays as Reborn", W.settings['difficulty'] == 'Reborn (Shift)')
+$Settings.battleMode = 2
+pbCheckDifficultySwitches
+look.()
+check("with it, its Battle Mode is the difficulty; its first look is a change from none",
+      W.payload[0]['difficulty'] == 'AnyGo (Shift)' && kinds.() == ['setting'], events.().inspect)
+take.()
+$Settings.battleMode = 0   # the option moved, the switches not yet: battles still play AnyGo
+check("the difficulty is the one battles play on (the switches), not the option before they follow it",
+      W.settings['difficulty'] == 'AnyGo (Shift)')
+$Settings.battlestyle = 1
+check("and Set as the Battle Style goes with it", W.settings['difficulty'] == 'AnyGo (Set)')
+$Settings.battlestyle = 0
+$Settings.battleMode = 2
+$t += W::BADGE_AFTER + 1   # long after the battles above
+$Trainer.badges = [true, true]
+$Settings.battleMode = 1
+pbCheckDifficultySwitches
+look.()
+e = take.()
+check("switching Battle Mode in Options is a change of difficulty, with the badges the player had then",
+      e.length == 1 && e[0]['k'] == 'setting' && e[0]['from'] == 'AnyGo (Shift)' && e[0]['to'] == 'AllGen (Shift)' && e[0]['b'] == 2,
+      e.inspect)
+$Settings.battleMode = 2
+pbCheckDifficultySwitches
+look.()
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).pbStartBattle   # the first battle under it
+take.()
+
+# ---- important wins ----
+$Trainer.party[0].item = :LEFTOVERS
+$Trainer.party[0].moves = %i[TACKLE VINEWHIP]
+egg = Mon.new(:MEW, 1).tap { |m| m.eggsteps = 100 }
+$Trainer.party << egg
+look.(); take.()
+PokeBattle_Battle.new([Foe.new('Florinia')], []).pbStartBattle
+look.()
+check("a trainer battle won is nothing by itself", events.().empty?, events.().inspect)
+$Trainer.badges[2] = true   # the leader's event hands over the badge after the battle
+look.()
+e = take.()
+win = e[0]
+check("a badge after a won battle makes it a gym win, with the badge, the settings and where",
+      e.length == 1 && win['k'] == 'win' && win['kind'] == 'gym' && win['vs'] == 'Gym Leader Florinia' &&
+      win['badge'] == 2 && win['b'] == 3 && win['difficulty'] == 'AnyGo (Shift)', e.inspect)
+lead = win['team'][0]
+check("and the team that won it: each Pokemon with its held item and moves, eggs left out",
+      win['team'].length == $Trainer.party.length - 1 && lead['s'] == 'BULBASAUR' && lead['item'] == 'LEFTOVERS' &&
+      lead['moves'] == %w[TACKLE VINEWHIP] && win['team'].none? { |m| m['l'] == 1 }, win['team'].inspect)
+$Trainer.party.delete(egg)
+look.(); take.()
+
+PokeBattle_Battle.new([Foe.new('Corey')], [], false, 2).pbStartBattle
+$Trainer.badges[3] = true
+look.()
+check("a battle lost earns nothing, even with a badge after", events.().empty?, events.().inspect)
+PokeBattle_Battle.new([Foe.new('Shelly')], []).pbStartBattle
+$t += W::BADGE_AFTER + 1
+$Trainer.badges[4] = true
+look.()
+check("a badge long after the last win isn't that battle's", events.().empty?, events.().inspect)
+PokeBattle_Battle.new([Foe.new('Shade')], []).pbStartBattle
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).pbStartBattle
+look.()
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).pbStartBattle { $Trainer.badges[5] = true }
+look.()
+e = take.()
+check("a wild battle between doesn't lose the gym it follows", e.map { |x| [x['kind'], x['vs'], x['badge']] } ==
+      [['gym', 'Gym Leader Shade', 5]], e.inspect)
+
+PokeBattle_Battle.new([Foe.new('Serra')], []).pbStartBattle
+saveNew
+other = Marshal.load($saves.last)
+other[0].badges[6] = true   # another save, further along in badges but with less play
+$t -= 100
+load_save(Marshal.dump(other))
+look.()
+check("a battle won in one save is never a gym in another save loaded after it", kinds.().none?('win'),
+      events.().inspect)
+take.()
+PokeBattle_Battle.new([Foe.new('Heather', 'Elite Four Wind Maiden')], []).pbStartBattle
+PokeBattle_Battle.new([Foe.new('Ame', 'Reborn Champion')], []).pbStartBattle
+e = take.()
+check("an Elite Four member and the Champion are reported as they're beaten",
+      e.map { |x| [x['k'], x['kind'], x['vs']] } == [%w[win elite4 Elite\ Four\ Wind\ Maiden\ Heather],
+                                                      %w[win champion Reborn\ Champion\ Ame]], e.inspect)
+PokeBattle_Battle.new([Foe.new('Lin', 'Meteor Champion')], [], true).pbStartBattle
+check("never a battle against another player's game", events.().empty?, events.().inspect)
+$t = 3600   # the saves below start from the play time they did
 
 # ---- saving and loading ----
 saveNew

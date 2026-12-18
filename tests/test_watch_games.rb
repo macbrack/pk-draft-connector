@@ -125,6 +125,22 @@ elsif ARGV[0] == 'tectonic'
   Game.load({})
   check("Tectonic: saves without the connector are reported", take.().map { |x| [x['k'], x['saves']] } == [['offline', 3]])
 
+  # Its battles (PokeBattle_Battle, the engine's): a gym is a won trainer battle then a badge.
+  class PokeBattle_Battle
+    attr_reader :opponent
+    def initialize(opponent) @opponent = opponent end
+    def pbStartBattle; @decision = 1; end
+  end
+  badges = []
+  $Trainer.define_singleton_method(:badges) { badges }
+  PokeBattle_Battle.new([Struct.new(:full_name).new('Leader Helena')]).pbStartBattle
+  badges[0] = true
+  look.()
+  e = take.()
+  win = e.find { |x| x['k'] == 'win' }
+  check("Tectonic: a gym win, with its badge and team", [win['kind'], win['vs'], win['badge'], win['b']] ==
+        ['gym', 'Leader Helena', 0, 1] && win['team'].map { |m| m['s'] } == %w[EEVEE MEW], e.inspect)
+
   Dir.mktmpdir do |dir|
     Dir.chdir(dir) do
       FileUtils.mkdir_p(['Data', 'Plugins/Chasm Battle', 'Plugins/My Cheats', 'Plugins/Draft Connector',
