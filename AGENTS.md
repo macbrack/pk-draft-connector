@@ -23,12 +23,12 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
   game defines the same methods; core calls nothing else game-specific.
 - `games/rebornverse/`: what Reborn and Rejuvenation share (the same engine): most of `DraftGame`, and in `marks.rb`
-  who gets a mark and the per-save switch. Their own `game.rb` adds only `other_character?`, `player_id` and
+  who gets a mark and the battle banners. Their own `game.rb` adds only `other_character?`, `player_id` and
   `badge_art`; their `marks.rb` draws on their screens and defines `catchable?`.
 - `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks. Rejuvenation blocks with the engine's
   battle-only `unusable` flag; Reborn and Tectonic have none, so a battle-long mark does it (Reborn: the battle's own
   count, first send-out and switch checks; Tectonic: `Pokemon#able?`).
-- `assets/`: pictures every game uses (the check badge); `assets/banner/` the DRAFTED banner of the Rebornverse games'
+- `assets/`: pictures every game uses (the check badge and red X); `assets/banner/` the DRAFTED and UNDRAFTED banners of the Rebornverse games'
   databoxes; a game's own go in `games/<game>/Graphics`.
 - `tools/build.rb`, `GAMES`: each game's sources in load order, where its script and assets go. A new source file
   must be listed there (`tests/test_build.rb` fails otherwise).

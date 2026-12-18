@@ -4,7 +4,7 @@
 # for the game's own classes (Scripts/ and the AllGen mod's patch/Mods/, which keep these names).
 require_relative 'support/reborn'
 
-check("the script is built where Reborn loads mods, after every other mod (AllGen's included)",
+check("the script is built where Reborn loads mods, after AllGen's own files",
       GAMES['reborn'][:script] == 'patch/Mods/zzzz_draft_connector.rb' && File.file?(REBORN_SCRIPT))
 check("its marks and banners are built into patch/Graphics, where the marks look for them",
       %w[badge cross banner banner_undrafted].all? { |f| File.file?(File.join(REBORN_DIR, 'patch', "Graphics/Pictures/Draft/#{f}.png")) })
