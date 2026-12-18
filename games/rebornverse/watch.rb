@@ -3,7 +3,15 @@
 # Save.rb, Load.rb, Trading.rb, Battle.rb, Game_System.rb); each game's own watch.rb adds its difficulty and codes
 # (fair_settings) and, in Reborn, its online trades.
 module DraftGame
+  DRAFT_SCRIPT = 'patch/Mods/zzzz_draft_connector.rb'   # the connector itself (tools/build.rb), never a mod to flag
+
   class << self
+    # The other player of an online trade made through pbStartTrade (its extra arguments), or nil for a trade with
+    # one of the game's characters. Reborn's online trades go through Scene_Trade instead (games/reborn/watch.rb).
+    def online_partner(_rest)
+      nil
+    end
+
     def debug?
       !!$DEBUG
     end
@@ -75,7 +83,7 @@ module DraftGame
     def game_files
       scripts = (Dir.glob('Scripts/**/*.rb').sort + ['Data/Scripts.rxdata']).select { |f| File.file?(f) }
       game = scripts.map { |f| "#{f}=#{DraftWatch.file_digest(f)}" }.join("\n")
-      mods = Dir.glob('patch/{Mods,Data}/**/*').sort.select { |f| File.file?(f) && !f.include?('draft_connector') }
+      mods = Dir.glob('patch/{Mods,Data}/**/*').sort.select { |f| File.file?(f) && f != DRAFT_SCRIPT }
       { 'game' => format('%08x', defined?(Zlib) ? Zlib.crc32(game) : game.sum(32)),
         'mods' => mods.map { |f| [f, DraftWatch.file_digest(f)] } }
     end
@@ -107,7 +115,8 @@ module DraftWatch
     end
 
     def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, *rest, **kw)
-      DraftWatch.trade(pokemonIndex, trainerName, false) { super }
+      partner = DraftGame.online_partner(rest)
+      DraftWatch.trade(pokemonIndex, partner || trainerName, !partner.nil?) { super }
     end
   end
 end

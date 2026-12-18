@@ -21,6 +21,8 @@ if ARGV[0] == 'rejuvenation'
                             'broken' => 'not a pack' } }
   check("Rejuvenation: its packs by every name, with their codes", DraftGame.code_packs ==
         { 'qol' => %w[easyhms pinata], 'comfort' => %w[easyhms pinata] })
+  check("Rejuvenation: an online trade names the other player", DraftGame.online_partner(['Josh', nil]) == 'Josh' &&
+        DraftGame.online_partner([]).nil? && DraftGame.online_partner([false]).nil?)
   $game_variables[:DifficultyModes] = 2
   check("Rejuvenation: Intense", DraftGame.fair_settings['difficulty'] == 'Intense')
   check("Rejuvenation: the game's version is GAME_VERSION",
@@ -115,14 +117,16 @@ elsif ARGV[0] == 'tectonic'
 
   Dir.mktmpdir do |dir|
     Dir.chdir(dir) do
-      FileUtils.mkdir_p(['Data', 'Plugins/Chasm Battle', 'Plugins/My Cheats', 'Plugins/Draft Connector'])
+      FileUtils.mkdir_p(['Data', 'Plugins/Chasm Battle', 'Plugins/My Cheats', 'Plugins/Draft Connector',
+                         'Plugins/Draft Connector Cheats'])
       File.write('Data/Scripts.rxdata', 'x')
       File.write('Plugins/Chasm Battle/a.rb', 'a')
       File.write('Plugins/My Cheats/b.rb', 'b')
       File.write('Plugins/Draft Connector/c.rb', 'c')
       files = DraftGame.game_files
       check("Tectonic: each plugin folder is a mod, the connector's own left out",
-            files['mods'].map(&:first) == ['Plugins/Chasm Battle', 'Plugins/My Cheats'] && files['game'].match?(/\A\h{8}\z/))
+            files['mods'].map(&:first) == ['Plugins/Chasm Battle', 'Plugins/Draft Connector Cheats', 'Plugins/My Cheats'] &&
+            files['game'].match?(/\A\h{8}\z/), files['mods'].inspect)
       $DEBUG = true
       File.write('Data/PluginScripts.rxdata', 'compiled')
       check("Tectonic: a debug launch that compiled the plugins is the install's setup run", DraftGame.setup_run?)

@@ -186,6 +186,10 @@ load_save($saves.last)
 e = take.()
 check("a save played and saved without the connector reports the play time and saves it missed",
       e.length == 1 && e[0]['k'] == 'offline' && e[0]['secs'] == 7230 && e[0]['saves'] == 2, e.inspect)
+load_save($saves.last)
+again = take.()
+check("the same save loaded again reports it with the same id, so the bot says it once",
+      again.length == 1 && again[0]['i'] == e[0]['i'], again.inspect)
 
 $t = 9000
 saveNew
@@ -206,6 +210,7 @@ check("a save loaded just as written reports nothing", events.().empty?, events.
 pbStartTrade(0, :RATTATA, 'Ratty', 'Joey')
 look.()
 e = take.()
+check("every event has its own id", e.map { |x| x['i'] }.uniq.length == e.length && e.all? { |x| x['i'].is_a?(String) })
 check("a trade with an in-game character is reported, and what it gave is from that trade",
       e[0]['k'] == 'trade' && e[0]['with'] == 'Joey' && !e[0]['online'] && e[0]['gave']['s'] == 'BULBASAUR' &&
       e[1]['k'] == 'new' && e[1]['o'] == 'trade' && e[1]['w'] == 'Joey', e.inspect)
@@ -216,6 +221,23 @@ e = take.()
 check("an online trade is reported with the other player, and what came is from them",
       e[0]['k'] == 'trade' && e[0]['online'] && e[0]['with'] == 'Josh' && e[1]['o'] == 'online' && e[1]['w'] == 'Josh',
       e.inspect)
+
+# ---- the game's files ----
+require 'tmpdir'
+require 'fileutils'
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    FileUtils.mkdir_p(['Scripts', 'patch/Mods', 'patch/Data'])
+    File.write('Scripts/Battle.rb', 'x')
+    File.write('patch/Mods/zzzz_draft_connector.rb', 'me')
+    File.write('patch/Mods/zz_draft_connector_cheats.rb', 'not me')
+    File.write('patch/Mods/aura.rb', 'a')
+    files = DraftGame.game_files
+    check("every patch file is a mod but the connector's own script, by its exact path",
+          files['mods'].map(&:first) == ['patch/Mods/aura.rb', 'patch/Mods/zz_draft_connector_cheats.rb'],
+          files['mods'].inspect)
+  end
+end
 
 # ---- the post ----
 debug_on = $DEBUG

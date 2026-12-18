@@ -81,7 +81,8 @@ module DraftWatch
       return nil if @off
       led = ledger!
       return nil if led.nil?
-      event = { 'k' => kind, 't' => DraftGame.play_time.to_i }.merge(fields)
+      # every event has an id, so the bot can tell one sent again (the save it waited in loaded again) from a new one
+      event = { 'k' => kind, 't' => DraftGame.play_time.to_i, 'i' => rand(2**32).to_s(16) }.merge(fields)
       led['events'] << event
       led['serial'] += 1
       if led['events'].length > KEEP
@@ -222,10 +223,12 @@ module DraftWatch
         time, count, version = led['saved']
         played = DraftGame.play_time.to_i - time.to_i
         saves = DraftGame.save_count.to_i - count.to_i
+        # the same save loaded again reports the same thing: its id says it's the one the bot already has
+        same = "s#{time.to_i.to_s(16)}-#{count.to_i.to_s(16)}"
         if saves > 0
-          note('offline', 'secs' => [played, 0].max, 'saves' => saves)
+          note('offline', 'secs' => [played, 0].max, 'saves' => saves, 'i' => same)
         elsif played.abs > SLACK || (version.to_s == DraftGame.game_version.to_s && led['digest'] && led['digest'] != digest)
-          note('edited', {})
+          note('edited', 'i' => same)
         end
         led['saved'] = nil
       end
@@ -312,7 +315,12 @@ module DraftWatch
       result = within(online ? 'online' : 'trade', with.to_s) { yield }
       guard do
         got = $Trainer.party[index]
-        traded(gave, got, with, online) unless got.equal?(gave)
+        unless got.equal?(gave)
+          # one built before the trade (sent by the other game) wasn't made inside it: it still came from the trade
+          got.instance_variable_set(:@draft_from, [online ? 'online' : 'trade', with.to_s]) \
+            if got && !got.instance_variable_get(:@draft_from)
+          traded(gave, got, with, online)
+        end
       end
       result
     end

@@ -86,7 +86,7 @@ module DraftGame
     def game_files
       game = %w[Data/Scripts.rxdata Data/PluginScripts.rxdata].select { |f| File.file?(f) }
                                                               .map { |f| "#{f}=#{DraftWatch.file_digest(f)}" }.join("\n")
-      mods = Dir.glob('Plugins/*/').sort.reject { |d| d.include?('Draft Connector') }.map do |dir|
+      mods = Dir.glob('Plugins/*/').sort.reject { |d| d == 'Plugins/Draft Connector/' }.map do |dir|
         files = Dir.glob("#{dir}**/*").sort.select { |f| File.file?(f) }
         listing = files.map { |f| "#{f}=#{DraftWatch.file_digest(f)}" }.join("\n")
         [dir.chomp('/'), format('%08x', defined?(Zlib) ? Zlib.crc32(listing) : listing.sum(32))]

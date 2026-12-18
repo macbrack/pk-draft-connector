@@ -29,6 +29,13 @@ module DraftGame
       end
     end
 
+    # Rejuvenation's online trades go through pbStartTrade too (Trading.rb), the other player's name as `onlineName`,
+    # the argument after trainerName.
+    def online_partner(rest)
+      name = rest[0]
+      name.nil? || name == false ? nil : name.to_s
+    end
+
     def code_names(pw)
       main = pw.respond_to?(:password) ? pw.password : pw.respond_to?(:name) ? pw.name : nil
       aliases = pw.respond_to?(:aliases) ? Array(pw.aliases) : []
