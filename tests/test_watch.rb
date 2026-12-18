@@ -248,6 +248,13 @@ check("the post carries the session, debug mode, the version and the settings",
       watch['version'] == 'test' && watch['codes'] == [['qolcode']] && count.zero? && led.equal?(W.ledger))
 check("and the game's packs, by name, with only the codes the game has",
       watch['packs'] == { 'qol' => %w[qolcode doublemoney] }, watch['packs'].inspect)
+saved = watch['saved']
+check("and the last save: when (real time), at what play time, and which save it was",
+      saved.is_a?(Hash) && (Time.now.to_i - saved['at']).between?(0, 60) && saved['play'] == $t &&
+      saved['count'] == $game_system.save_count, saved.inspect)
+before = W.fingerprint
+saveNew
+check("saving changes the fingerprint, so the post after a save goes out", W.fingerprint != before)
 $DEBUG = debug_on
 W.files = { 'game' => 'abc', 'mods' => [['patch/Mods/aura.rb', '1-2']] }
 _, _, files, = W.payload

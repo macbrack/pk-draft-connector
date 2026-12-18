@@ -120,7 +120,7 @@ module DraftWatch
         whose = [link['trainer'].to_s, (link['draft'] || 'live').to_s]
         if led['link'] != whose
           led.replace('link' => whose, 'known' => {}, 'events' => [], 'serial' => led['serial'].to_i,
-                      'dropped' => 0, 'saved' => led['saved'], 'digest' => led['digest'])
+                      'dropped' => 0, 'saved' => led['saved'], 'digest' => led['digest'], 'last_save' => led['last_save'])
         end
         trim(led)
         scan(led, mons)
@@ -210,6 +210,9 @@ module DraftWatch
         next if led.nil?
         led['saved'] = [DraftGame.play_time.to_i, DraftGame.save_count.to_i + 1, DraftGame.game_version.to_s]
         led['digest'] = digest
+        # when the player last saved, for the league's admins (`/gamelinks`); it's written into the save itself, so a
+        # save loaded later says when it was made
+        led['last_save'] = [Time.now.to_i, DraftGame.play_time.to_i, DraftGame.save_count.to_i + 1]
       end
     end
 
@@ -261,10 +264,10 @@ module DraftWatch
 
     # ---- the post ----
 
-    # What changes the post's fingerprint: something new happened, or the settings changed.
+    # What changes the post's fingerprint: something new happened, the settings changed, or the player saved.
     def fingerprint
       led = ledger
-      led ? [led['serial'], led['settings'], !@files.nil?] : nil
+      led ? [led['serial'], led['settings'], led['last_save'], !@files.nil?] : nil
     end
 
     # The "watch" object of a post, how many events it carries, whether it carries the files, and the save's record
@@ -276,6 +279,8 @@ module DraftWatch
       out = { 'session' => session, 'debug' => DraftGame.debug?, 'setup' => DraftGame.setup_run?,
               'version' => DraftGame.connector_version, 'difficulty' => now['difficulty'], 'codes' => now['codes'],
               'packs' => DraftGame.code_packs, 'dropped' => led['dropped'].to_i, 'events' => events }
+      at, play, count = led['last_save']
+      out['saved'] = { 'at' => at.to_i, 'play' => play.to_i, 'count' => count.to_i } if at
       out['files'] = @files if @files && !@files_sent
       [out.compact, events.length, out.key?('files'), ledger]
     end
