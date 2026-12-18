@@ -37,7 +37,7 @@ end
 check("Net::HTTP GETs the message", H.get("#{URL}/messages/5") == '{"content":"draft-roster v1 AA=="}' &&
       sent.is_a?(Net::HTTP::Get) && sent.path == '/api/webhooks/1/x/messages/5')
 check("a roster read through it comes back as the message's content",
-      DraftRoster.fetch("#{URL}/messages/5") == 'draft-roster v1 AA==')
+      DraftRoster.content(H.get("#{URL}/messages/5")) == 'draft-roster v1 AA==')
 answer = -> { Net::HTTPNotFound.new('1.1', '404', 'Not Found') }
 check("a refused post is false and a deleted message nil",
       H.post_file(URL, "n", "x", "pc.json", "application/json") == false && H.get("#{URL}/messages/5").nil?)

@@ -10,7 +10,8 @@
 #
 # Only the player's own Pokemon are marked. A partner's share the battle's party (@party1 holds the player's, then
 # the partner's) but are never in $Trainer.party. Nothing is marked while the player plays as someone else
-# (DraftRoster.in_force?), and a team the game lends them is left alone: a Battle Factory run's rentals, while their
+# (DraftRoster.keeping?, which also keeps every Pokemon of theirs out once an out-of-date connector's hour is up:
+# core/update.rb), and a team the game lends them is left alone: a Battle Factory run's rentals, while their
 # real party is set aside. The Battle Tower and a Pokemon selection pick from the player's own party, so those are
 # still blocked. If no drafted party member can fight, the battle is lost at once, as with a fainted party: the engine
 # can't start a battle with nobody to send out.
@@ -21,9 +22,9 @@ module DraftRoster
   class << self
     # Marks the player's own undrafted Pokemon in this battle's party; returns the ones it marked.
     def block(party)
-      return [] if !in_force? || $Trainer.nil? || !party.is_a?(Array)
+      return [] if !keeping? || $Trainer.nil? || !party.is_a?(Array)
       own($Trainer.party).select do |p|
-        next false if p.isEgg? || p.draft_blocked || !party.any? { |q| q.equal?(p) } || drafted?(p.dexnum)
+        next false if p.isEgg? || p.draft_blocked || !party.any? { |q| q.equal?(p) } || battles?(p.dexnum)
         p.draft_blocked = true
       end
     end
@@ -67,12 +68,13 @@ module DraftRoster
     def pbStartBattle(canlose = false)
       @draft_marked = DraftRoster.online?(self) ? [] : DraftRoster.block(@party1)
       if DraftRoster.nobody_left?(@draft_marked)
-        Kernel.pbMessage(_INTL("{1} has no drafted Pokémon that can battle!", $Trainer.name))
+        Kernel.pbMessage(DraftRoster.nobody_message)
         return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
       end
       super
     ensure
       DraftRoster.unblock(@draft_marked) if @draft_marked
+      DraftUpdate.battled
       @draft_marked = nil
     end
 

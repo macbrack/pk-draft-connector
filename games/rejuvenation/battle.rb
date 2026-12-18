@@ -13,9 +13,9 @@ module DraftRoster
     # Flags the player's own undrafted Pokemon in the battle's party unusable for this battle; returns the ones it
     # flagged. The party is @party1[0], the player's side (a partner's is @party1[1] and never looked at).
     def block(party)
-      return [] if !in_force? || $Trainer.nil? || !party.equal?($Trainer.party)
+      return [] if !keeping? || $Trainer.nil? || !party.equal?($Trainer.party)
       own(party).select do |p|
-        next false if p.isEgg? || p.unusable || drafted?(p.dexnum)
+        next false if p.isEgg? || p.unusable || battles?(p.dexnum)
         p.unusable = true
       end
     end
@@ -81,12 +81,13 @@ module DraftRoster
       party = @party1.is_a?(Array) ? @party1[0] : nil   # [the player's party, a partner's]
       marked = DraftRoster.block(party)
       if DraftRoster.nobody_left?(party, marked)
-        Kernel.pbMessage(_INTL("{1} has no drafted Pokémon that can battle!", $Trainer.name))
+        Kernel.pbMessage(DraftRoster.nobody_message)
         return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
       end
       super
     ensure
       DraftRoster.unblock(marked) if marked
+      DraftUpdate.battled
     end
 
     # The engine picks who to send out first by this, which (unlike switching) doesn't look at the flag.
