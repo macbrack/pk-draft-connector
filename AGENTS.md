@@ -18,7 +18,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims, the payload, when to post.
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
-- `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Hide) and which picture a Pokemon
+- `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
   game defines the same methods; core calls nothing else game-specific.

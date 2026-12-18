@@ -6,10 +6,10 @@
 #   player can't use) in the bottom right of each of the player's own Pokemon. Drawn into the icon's own bitmap
 #   (pbPokemonIconBitmap makes a fresh one per icon), so it moves, fades and goes with the icon.
 # - Summary screen: the same mark under the shiny star on every page that has the star.
-# - Options has a "Draft Checks" entry (Checks / Red X / Hide) for that save; Reborn's PC box menu is a fixed list.
+# - Options has a "Draft Checks" entry (Checks / Red X / Both / Hide) for that save; Reborn's PC box menu is a fixed list.
 #   Checks by default, so an older save shows them. Only listed while the draft is in force, since that's when there
 #   are marks to show.
-# - Battle: a banner just under the HP bar of a foe the player can catch: DRAFTED, or with Red X, UNDRAFTED.
+# - Battle: a banner just under the HP bar of a foe the player can catch: DRAFTED and, with Red X or Both, UNDRAFTED.
 module DraftMarks
   ICON_FRAME = 64            # a box icon is its frames side by side, 64x64 each (pbPokemonIconBitmap)
 
@@ -73,7 +73,7 @@ module DraftMarks
       options = super
       return options unless $PokemonGlobal && DraftRoster.in_force?
       options << EnumOption.new(
-        _INTL('Draft Checks'), [_INTL('Checks'), _INTL('Red X'), _INTL('Hide')],
+        _INTL('Draft Checks'), [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
         proc { DraftMarks::STYLES.index(DraftMarks.style) },
         proc { |value| DraftMarks.style = DraftMarks::STYLES[value] },
         _INTL(DraftMarks::OPTION_HELP)

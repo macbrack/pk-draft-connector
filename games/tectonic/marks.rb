@@ -4,11 +4,11 @@
 #   right of each of the player's own Pokemon. Box icons share the game's cached icon picture, so a marked icon gets
 #   its own copy to draw on (it moves, fades and greys out with the icon, and goes when the icon does).
 # - Summary screen: the same mark on every page, under the shiny star.
-# - Options > User Interface Options > "Draft Checks" (Checks / Red X / Hide) for that save (the PC box menu, where
-#   Rejuvenation has it, is a fixed list in Tectonic). Checks by default, so an older save shows them. Which mark
+# - Options > User Interface Options > "Draft Checks" (Checks / Red X / Both / Hide) for that save (the PC box menu,
+#   where Rejuvenation has it, is a fixed list in Tectonic). Checks by default, so an older save shows them. Which mark
 #   each choice gives: core/marks.rb.
 # - Battle: the mark right of the level of a wild foe: the gold check on one whose family the player drafted, or
-#   with Red X, the red X on one whose family they didn't. Only wild battles: the game lets the player catch nothing
+#   with Red X or Both, the red X on one whose family they didn't. Only wild battles: the game lets the player catch nothing
 #   in a trainer battle or an Avatar battle. Tectonic's databoxes have no room for Rejuvenation's banners, and the
 #   mark reads the same as the one in the PC.
 #
@@ -101,7 +101,7 @@ module DraftMarks
       options << EnumOption.new(
         _INTL('Draft Checks'),
         _INTL(DraftMarks::OPTION_HELP),
-        [_INTL('Checks'), _INTL('Red X'), _INTL('Hide')],
+        [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
         proc { DraftMarks::STYLES.index(DraftMarks.style) },
         proc { |value| DraftMarks.style = DraftMarks::STYLES[value] }
       )

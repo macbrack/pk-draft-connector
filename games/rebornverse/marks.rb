@@ -4,7 +4,8 @@
 #
 # The PC and summary mark goes on the player's own Pokemon (their party, a lent team excluded: DraftRoster.own, and
 # their PC); never on an egg or on someone else's Pokemon shown in a summary. The battle banner goes on a foe the
-# player can catch: DRAFTED on one whose family is drafted, or with Red X chosen, UNDRAFTED on one whose family isn't.
+# player can catch: DRAFTED on one whose family is drafted and, with Red X or Both chosen, UNDRAFTED on one whose
+# family isn't (Red X drops DRAFTED).
 # Nothing shows while the draft isn't in force (DraftRoster.in_force?: no link, an empty roster, or the player playing
 # as someone else).
 module DraftMarks

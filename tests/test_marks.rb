@@ -146,9 +146,9 @@ check("a save from before the choice (nothing stored) shows the checks; the box 
        $PokemonGlobal.draft_checks_hidden.nil? && badges.(pika).size == 2 && box_menu.(screen)[0] == ["Draft Marks"])
 pick.(screen, 1)
 check("Draft Marks lists Checks, Red X and Hide, the current one picked",
-       screen.scene.asked[1] == ["Checks", "Red X", "Hide"] && screen.scene.asked[2] == 0)
+       screen.scene.asked[1] == ["Checks", "Red X", "Both", "Hide"] && screen.scene.asked[2] == 0)
 check("Red X saves the choice and redraws the box",
-       $PokemonGlobal.draft_marks_crossed == true && DraftMarks.style == :crosses && screen.scene.redraws == 1)
+       $PokemonGlobal.draft_marks_style == :crosses && DraftMarks.style == :crosses && screen.scene.redraws == 1)
 check("Red X: the player's undrafted Pokemon get the red X on both frames and in the summary; drafted ones nothing",
        badges.(rat).map { |_, f, x, y| [f, x, y] } == [[DraftMarks::CROSS, 46, 48], [DraftMarks::CROSS, 118, 48]] &&
        summary.(rat) == [:status, [DraftMarks::CROSS, 4, 158, 0, 0, -1, -1]] &&
@@ -161,12 +161,19 @@ check("Red X: an undrafted foe the player can catch gets the UNDRAFTED banner wh
 check("Red X: still nothing on a foe that can't be caught or the player's own side",
        banner.(foe.(rat, battle: trainer)).empty? && banner.(wild.(rat, index: 0)).empty?)
 pick.(screen, 2)
+check("Both: the gold check on drafted Pokemon and the red X on undrafted ones, in the PC, summary and battle",
+       DraftMarks.style == :both && badges.(pika).map { |_, f, _, _| f } == [DraftMarks::BADGE] * 2 &&
+       badges.(rat).map { |_, f, _, _| f } == [DraftMarks::CROSS] * 2 &&
+       summary.(rat) == [:status, [DraftMarks::CROSS, 4, 158, 0, 0, -1, -1]] &&
+       banner.(wild.(pika)) == [[:box, DraftMarks::BANNER, 18, 74]] &&
+       banner.(wild.(rat)) == [[:box, DraftMarks::UNDRAFTED_BANNER, 18, 74]] && badges.(Mon.new(19, true)).empty?)
+pick.(screen, 3)
 check("Hide: no marks on box icons or the summary, and the menu shows it picked next time",
        $PokemonGlobal.draft_checks_hidden == true && badges.(pika).empty? && badges.(rat).empty? &&
-       summary.(pika) == [:status] && (pick.(screen, -1); screen.scene.asked[2] == 2))
+       summary.(pika) == [:status] && (pick.(screen, -1); screen.scene.asked[2] == 3))
 check("Hide leaves the battle banner as it always was", banner.(wild.(pika)) == [[:box, DraftMarks::BANNER, 18, 74]] &&
        banner.(wild.(rat)).empty?)
-check("B (cancel) changes nothing and redraws nothing", DraftMarks.style == :hidden && screen.scene.redraws == 2)
+check("B (cancel) changes nothing and redraws nothing", DraftMarks.style == :hidden && screen.scene.redraws == 3)
 pick.(screen, 0)
 check("Checks brings the gold checks back",
        DraftMarks.style == :checks && badges.(pika).size == 2 && summary.(pika).size == 2 && badges.(rat).empty?)

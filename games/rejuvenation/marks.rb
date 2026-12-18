@@ -4,10 +4,10 @@
 #   player can't use) in the bottom right of each of the player's own Pokemon. Drawn into the icon's own bitmap
 #   (pbPokemonIconBitmap makes a fresh one per icon), so it moves, fades and greys out with the icon.
 # - Summary screen: the same mark on every page, under the shiny star.
-# - The PC box menu has a "Draft Marks" command to pick Checks, Red X or Hide for that save. Checks by default, so an
-#   older save shows them.
+# - The PC box menu has a "Draft Marks" command to pick Checks, Red X, Both or Hide for that save. Checks by
+#   default, so an older save shows them.
 # - Battle: a banner under the HP bar of a foe the player can catch (a wild Pokemon, or a trainer's Shadow Pokemon
-#   once they can snag it): DRAFTED, or with Red X, UNDRAFTED. On the ordinary databox and on a catchable boss's bar.
+#   once they can snag it): DRAFTED and, with Red X or Both, UNDRAFTED. On the ordinary databox and on a catchable boss's bar.
 #
 # Who gets a mark, and the pictures, are shared with Reborn (games/rebornverse/marks.rb); which mark, by the
 # player's choice (core/marks.rb).
@@ -91,7 +91,7 @@ MenuHandlers.add(:box_commands_menu, :draft_checks,
     else
       current = DraftMarks::STYLES.index(DraftMarks.style)
       picked = screen.scene.pbShowCommands(_INTL("Which draft marks should the PC show?"),
-                                           [_INTL("Checks"), _INTL("Red X"), _INTL("Hide")], current)
+                                           [_INTL("Checks"), _INTL("Red X"), _INTL("Both"), _INTL("Hide")], current)
       if picked >= 0 && picked != current
         DraftMarks.style = DraftMarks::STYLES[picked]
         screen.scene.pbHardRefresh
