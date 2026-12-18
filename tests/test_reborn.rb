@@ -2,6 +2,10 @@
 # sends, when the player is playing as someone else, its battle blocking (a battle-long mark the battle treats as
 # unable to fight) and its marks (box icons, summary pages, the DRAFTED banner, the Options entry), against stand-ins
 # for the game's own classes (Scripts/ and the AllGen mod's patch/Mods/, which keep these names).
+# The Options screen exists before the mods load (the connector wraps its initOptions at load).
+class PokemonOptionScene
+  def initOptions; [:autorunning]; end
+end
 require_relative 'support/reborn'
 
 check("the script is built where Reborn loads mods, after AllGen's own files",
@@ -290,8 +294,10 @@ class EnumOption   # Options.rb
   attr_reader :name, :values, :get, :set, :description
   def initialize(name, values, get, set, description = '') @name, @values, @get, @set, @description = name, values, get, set, description end
 end
+# AllGen's Split Mega mod aliases initOptions over ours; that used to recurse forever.
 class PokemonOptionScene
-  def initOptions; [:autorunning]; end
+  alias_method :split_mega_old_initOptions, :initOptions
+  def initOptions; split_mega_old_initOptions; end
 end
 draft = PokemonOptionScene.new.initOptions
 check("Options lists Draft Checks after the game's own", draft.first == :autorunning &&
