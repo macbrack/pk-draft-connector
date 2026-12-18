@@ -1,0 +1,377 @@
+# Fair play: what the game saw that a league's admins should know about, sent with each post to the draft bot
+# (poke-drafter docs/game-sync-spec.md, section 8). The connector only reports; the bot judges what's allowed in that
+# draft and tells its admins.
+#
+# What it reports:
+# - Debug: whether the game runs in debug mode, every debug menu command chosen, and every Pokemon changed through
+#   the debug menu (and which of its details changed).
+# - Pokemon that come from nowhere: each new Pokemon in the party, boxes or day care, with where it came from. Every
+#   Pokemon the game makes is stamped as it's made (made in the debug menu, in a trade, or in play), so one with no
+#   stamp was made outside the game (a save editor) or before the connector was installed; a second copy of a
+#   Pokemon the player already has is a duplicate. Evolution's own copy (Shedinja) is stamped as made in play.
+# - Settings: the game's difficulty and every code (password) that's on, each time, and the first battle after any
+#   of them changed, with the settings it was fought under.
+# - Play without the connector: each save it writes records the play time and save count; a save loaded later that
+#   has more of either was played (and saved) without the connector, and the difference is reported. A save whose
+#   Pokemon or money differ from what was written was changed outside the game.
+# - Trades: with in-game characters and, where the game has them, with other players.
+# - The game's files: a digest of its scripts and each mod file, once per launch.
+#
+# What happened waits in the save (on $PokemonGlobal, so a save carries what it saw) until a post that carried it is
+# accepted, so quitting before a post loses nothing that was kept. Nothing here may raise into the game (AGENTS.md
+# rule 1): each hook guards itself, and a fault switches the watch off for the session.
+module DraftWatch
+  KEEP = 200                 # events waiting at most; past that the oldest go (counted in 'dropped')
+  PER_POST = 50              # events in one post
+  SLACK = 5                  # seconds of play time a save and its load may differ by
+
+  @context = nil             # what the game is doing that makes Pokemon: ['debug'], ['trade', who], ['online', who]
+  @session = nil
+  @files = nil               # the game's files, once worked out: {'game' => digest, 'mods' => [[path, digest]]}
+  @files_sent = false
+  @acked = 0                 # events the last accepted post carried, trimmed on the next look
+
+  class << self
+    attr_accessor :off, :files, :files_sent
+    attr_reader :context
+
+    # A random id for this launch of the game, so the bot can tell one sitting from the next.
+    def session
+      @session ||= format('%08x', rand(0x1_0000_0000))
+    end
+
+    # The save's record (created on first use): known Pokemon, events waiting, the last save's stamp.
+    def ledger
+      global = $PokemonGlobal
+      return nil if global.nil?
+      led = global.instance_variable_get(:@draft_watch)
+      return led if led.is_a?(Hash)
+      nil
+    end
+
+    def ledger!
+      led = ledger
+      return led if led || $PokemonGlobal.nil?
+      led = { 'known' => {}, 'events' => [], 'serial' => 0, 'dropped' => 0 }
+      $PokemonGlobal.instance_variable_set(:@draft_watch, led)
+      led
+    end
+
+    # Runs the block with the game making Pokemon for this reason; restores the one before.
+    def within(*why)
+      before = @context
+      @context = why
+      yield
+    ensure
+      @context = before
+    end
+
+    def debug?
+      !@context.nil? && @context[0] == 'debug'
+    end
+
+    # Where a Pokemon being made now comes from, kept on it ('copy' when it's a copy of another, made in play).
+    def origin(copy = false)
+      return @context.dup if @context
+      copy ? ['copy'] : ['game']
+    end
+
+    # Records something that happened, with the play time. Returns the event (nil when the watch is off).
+    def note(kind, fields = {})
+      return nil if @off
+      led = ledger!
+      return nil if led.nil?
+      event = { 'k' => kind, 't' => DraftGame.play_time.to_i }.merge(fields)
+      led['events'] << event
+      led['serial'] += 1
+      if led['events'].length > KEEP
+        led['events'].shift
+        led['dropped'] += 1
+      end
+      event
+    rescue StandardError => e
+      fault(e)
+    end
+
+    # Guards a hook: a fault switches the watch off for this session and never reaches the game.
+    def guard
+      return nil if @off
+      yield
+    rescue StandardError => e
+      fault(e)
+    end
+
+    def fault(e)
+      @off = true
+      echoln("Draft fair play switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      nil
+    end
+
+    # ---- the overworld look (DraftTracker.look, every few seconds while linked) ----
+
+    # Checks the Pokemon the player holds and the settings, and trims what the last accepted post carried. `link` is
+    # the save's link (DraftTracker.link); `mons` every Pokemon the player holds (party, boxes, day care), eggs
+    # included. A save starts a fresh record when it's first linked to a trainer of a draft (what it saw before
+    # belongs to no draft); a new /gamelink for the same trainer and draft carries on with the one it has.
+    def look(link, mons)
+      guard do
+        led = ledger!
+        whose = [link['trainer'].to_s, (link['draft'] || 'live').to_s]
+        if led['link'] != whose
+          led.replace('link' => whose, 'known' => {}, 'events' => [], 'serial' => led['serial'].to_i,
+                      'dropped' => 0, 'saved' => led['saved'], 'digest' => led['digest'])
+        end
+        trim(led)
+        scan(led, mons)
+        settings_changed(led)
+        files_later
+      end
+    end
+
+    def trim(led)
+      return if @acked <= 0
+      led['events'].shift(@acked) if led.equal?(@acked_ledger)   # another save loaded since: nothing to trim
+      led['dropped'] = 0
+      @acked = 0
+    end
+
+    # New Pokemon and second copies. The first look at a save the connector hasn't seen takes what it holds as known.
+    def scan(led, mons)
+      counts = Hash.new(0)
+      mons.each { |p| (id = DraftGame.mon_id(p)) && counts[id] += 1 }
+      known = led['known']
+      if led['start'].nil?
+        led['start'] = DraftGame.play_time.to_i
+        counts.each { |id, n| known[id] = n }
+        note('start', 'mons' => counts.length)
+        return
+      end
+      counts.each do |id, n|
+        had = known[id].to_i
+        next if n <= had
+        known[id] = n
+        holders = mons.select { |p| DraftGame.mon_id(p) == id }
+        mon = holders.last
+        if had.zero?
+          from = mon.instance_variable_get(:@draft_from)
+          from = ['none'] unless from.is_a?(Array) && !from.empty?
+          note('new', mon_fields(mon).merge('o' => from[0].to_s, 'w' => from[1]).compact)
+        elsif holders.none? { |p| p.instance_variable_get(:@draft_from) == ['copy'] }
+          note('copy', mon_fields(mon))   # a copy evolution made (Shedinja) is the game's own
+        end
+      end
+    end
+
+    def mon_fields(mon)
+      d, s, f, l = DraftGame.entry(mon)
+      { 'd' => d.to_i, 's' => s.to_s, 'f' => f.to_i, 'l' => l.to_i }
+    end
+
+    # The game's difficulty and codes now: {'difficulty' => name or nil, 'codes' => [[names of one code]]}. Every
+    # name a code has is sent (in events too), since a league may allow it by any of them.
+    def settings
+      raw = DraftGame.fair_settings
+      { 'difficulty' => raw['difficulty'], 'codes' => (raw['codes'] || []).map { |c| c.map(&:to_s) }.sort }
+    end
+
+    # A change of difficulty or codes is reported, and the next battle is reported with the settings it's fought under.
+    def settings_changed(led)
+      now = settings
+      before = led['settings']
+      return if before == now
+      led['settings'] = now
+      led['battle_due'] = true
+      return if before.nil?   # the first look: the post carries them
+      was = before['codes']
+      is = now['codes']
+      note('setting', { 'from' => before['difficulty'], 'to' => now['difficulty'],
+                        'on' => is - was, 'off' => was - is }.reject { |_, v| v.nil? || v == [] })
+    end
+
+    # Called as a battle starts: the first battle after the settings changed is reported, with them.
+    def battle(vs, online)
+      guard do
+        led = ledger
+        next if led.nil? || online || !led['battle_due']
+        led['battle_due'] = false
+        now = led['settings'] || settings
+        note('battle', { 'vs' => vs, 'map' => DraftGame.map_name, 'difficulty' => now['difficulty'],
+                         'codes' => now['codes'] }.compact)
+      end
+    end
+
+    # ---- saving and loading ----
+
+    # Called just before the game writes a save: what it writes, to check when it's loaded again.
+    def saving
+      guard do
+        led = ledger!
+        next if led.nil?
+        led['saved'] = [DraftGame.play_time.to_i, DraftGame.save_count.to_i + 1, DraftGame.game_version.to_s]
+        led['digest'] = digest
+      end
+    end
+
+    # Called once a save is loaded: play and saves since the connector wrote it, and whether it was changed outside
+    # the game. A game update may convert what a save holds as it loads, so the Pokemon are only compared when the
+    # save was written by the same version of the game.
+    def loaded
+      guard do
+        led = ledger
+        next if led.nil? || !led['saved'].is_a?(Array)
+        time, count, version = led['saved']
+        played = DraftGame.play_time.to_i - time.to_i
+        saves = DraftGame.save_count.to_i - count.to_i
+        if saves > 0
+          note('offline', 'secs' => [played, 0].max, 'saves' => saves)
+        elsif played.abs > SLACK || (version.to_s == DraftGame.game_version.to_s && led['digest'] && led['digest'] != digest)
+          note('edited', {})
+        end
+        led['saved'] = nil
+      end
+    end
+
+    # What a save holds that only play should change: each Pokemon's identity and makeup, and the money.
+    def digest
+      parts = DraftGame.held.map { |p| DraftGame.mon_digest(p) }
+      parts << DraftGame.money.to_i
+      text = Marshal.dump(parts)
+      defined?(Zlib) ? Zlib.crc32(text).to_s(16) : text.sum(32).to_s(16)
+    end
+
+    # ---- the game's files ----
+
+    # Works the files out once per launch, on a background thread (it reads every script).
+    def files_later
+      return if @files || @files_thread
+      @files_thread = Thread.new do
+        @files = DraftGame.game_files
+      rescue StandardError
+        @files = { 'game' => nil, 'mods' => [] }
+      end
+    end
+
+    def file_digest(path)
+      data = File.binread(path)
+      format('%08x-%x', defined?(Zlib) ? Zlib.crc32(data) : data.sum(32), data.bytesize)
+    end
+
+    # ---- the post ----
+
+    # What changes the post's fingerprint: something new happened, or the settings changed.
+    def fingerprint
+      led = ledger
+      led ? [led['serial'], led['settings'], !@files.nil?] : nil
+    end
+
+    # The "watch" object of a post, how many events it carries, whether it carries the files, and the save's record
+    # they came from (for `acked`).
+    def payload
+      led = ledger || {}
+      events = (led['events'] || []).first(PER_POST)
+      now = led['settings'] || settings
+      out = { 'session' => session, 'debug' => DraftGame.debug?, 'setup' => DraftGame.setup_run?,
+              'version' => DraftGame.connector_version, 'difficulty' => now['difficulty'], 'codes' => now['codes'],
+              'packs' => DraftGame.code_packs, 'dropped' => led['dropped'].to_i, 'events' => events }
+      out['files'] = @files if @files && !@files_sent
+      [out.compact, events.length, out.key?('files'), ledger]
+    end
+
+    # A post that carried `count` events of the save's record `led` (and the files, if `files`) was accepted. Called
+    # from the post's thread; the events are trimmed on the main thread's next look, if that save is still loaded.
+    def acked(count, files, led)
+      @acked = 0 unless led.equal?(@acked_ledger)
+      @acked_ledger = led
+      @acked += count
+      @files_sent = true if files
+    end
+
+    # ---- what the game's hooks call ----
+
+    # The debug menu: opening it, and everything made while it's open, is debug.
+    def debug_menu
+      note('debug_menu', 'c' => 'open')
+      within('debug') { yield }
+    end
+
+    # The debug screen for one Pokemon: what it changed (the Pokemon's instance variables, by name).
+    def pokemon_debug(pkmn)
+      before = guard { snapshot(pkmn) }
+      within('debug') { yield }
+    ensure
+      guard do
+        after = snapshot(pkmn)
+        changed = before ? (before.keys | after.keys).reject { |k| before[k] == after[k] } : []
+        note('debug_pokemon', mon_fields(pkmn).merge('c' => changed.map { |k| k.to_s.delete('@') }))
+      end
+    end
+
+    # A trade of the party's Pokemon at `index`, with an in-game character or (online) another player's game.
+    def trade(index, with, online)
+      gave = $Trainer.party[index]
+      result = within(online ? 'online' : 'trade', with.to_s) { yield }
+      guard do
+        got = $Trainer.party[index]
+        traded(gave, got, with, online) unless got.equal?(gave)
+      end
+      result
+    end
+
+    def traded(gave, got, with, online)
+      fields = { 'with' => with.to_s, 'online' => online }
+      fields['gave'] = mon_fields(gave) if gave
+      fields['got'] = mon_fields(got) if got
+      note('trade', fields)
+    end
+
+    # A Pokemon's instance variables, each as a copy, to see what the debug screen changed.
+    def snapshot(pkmn)
+      pkmn.instance_variables.reject { |v| v == :@draft_from }.to_h do |v|
+        x = pkmn.instance_variable_get(v)
+        [v, (Marshal.dump(x) rescue x.inspect)]   # rescue: a value Marshal can't write (never one the save holds)
+      end
+    end
+
+    # JSON for the payload's values: Hash, Array, String, Symbol, Integer, true, false, nil.
+    def json(v)
+      case v
+      when Hash then "{#{v.map { |k, x| "#{DraftHTTP.json_str(k)}:#{json(x)}" }.join(',')}}"
+      when Array then "[#{v.map { |x| json(x) }.join(',')}]"
+      when Integer then v.to_s
+      when true, false then v.to_s
+      when nil then 'null'
+      else DraftHTTP.json_str(v)
+      end
+    end
+  end
+
+  # Every Pokemon the game makes is stamped with where it came from (DraftWatch.origin).
+  module PokemonHook
+    def initialize(...)
+      super
+      DraftWatch.guard { @draft_from = DraftWatch.origin }
+    end
+
+    def initialize_copy(other)
+      super
+      DraftWatch.guard { @draft_from = DraftWatch.origin(true) }
+    end
+  end
+
+  # A debug menu command chosen (the debug menu's command list).
+  module CommandHook
+    def getCommand(index)
+      cmd = super
+      DraftWatch.note('debug_menu', 'c' => cmd.to_s) if cmd && DraftWatch.debug?
+      cmd
+    end
+  end
+
+  # The first battle after the settings changed (a battle against another player's game is left out).
+  module BattleHook
+    def pbStartBattle(*args)
+      DraftWatch.battle(DraftGame.opponent_of(self), DraftGame.online_battle?(self))
+      super
+    end
+  end
+end

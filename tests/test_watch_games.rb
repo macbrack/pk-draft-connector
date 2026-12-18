@@ -1,0 +1,139 @@
+# Fair play in each game's own terms: Rejuvenation's difficulty and codes (games/rejuvenation/watch.rb) and
+# Tectonic's hooks (games/tectonic/watch.rb: its debug menus, saving and loading, Cable Club trades, plugin folders,
+# and the setup run its install needs), against stand-ins for the games' own classes. Each game's script is loaded
+# in a process of its own.
+require_relative 'support/check'
+require 'open3'
+
+if ARGV[0] == 'rejuvenation'
+  require_relative 'support/rejuvenation'
+  # Rejuv/Battle/Difficulty Modes.rb: the DifficultyModes variable; Scripts/Passwords.rb: the codes that are on.
+  PasswordData = Struct.new(:password, :aliases)
+  $on = []
+  def pbActivePasswords; $on; end
+  $game_variables = { DifficultyModes: 0 }
+  check("Rejuvenation: Normal difficulty and no codes", DraftGame.fair_settings == { 'difficulty' => 'Normal', 'codes' => [] })
+  $game_variables[:DifficultyModes] = 1
+  $on = [PasswordData.new('fullivs', %w[31ivs allivs]), PasswordData.new('nopoisondam', nil)]
+  check("Rejuvenation: Casual, and each code on with its aliases", DraftGame.fair_settings ==
+        { 'difficulty' => 'Casual', 'codes' => [%w[fullivs 31ivs allivs], ['nopoisondam']] })
+  PASSWORD_HASH = { Bulk: { 'qol' => { name: 'qol', aliases: ['comfort'], components: %w[easyhms pinata] },
+                            'broken' => 'not a pack' } }
+  check("Rejuvenation: its packs by every name, with their codes", DraftGame.code_packs ==
+        { 'qol' => %w[easyhms pinata], 'comfort' => %w[easyhms pinata] })
+  $game_variables[:DifficultyModes] = 2
+  check("Rejuvenation: Intense", DraftGame.fair_settings['difficulty'] == 'Intense')
+  check("Rejuvenation: the game's version is GAME_VERSION",
+        (Object.const_set(:GAME_VERSION, '13.5.0') && DraftGame.game_version) == '13.5.0')
+  exit
+elsif ARGV[0] == 'tectonic'
+  require_relative 'support/tectonic'
+  W = DraftWatch
+  $t = 100
+  DraftGame.define_singleton_method(:play_time) { $t }
+  class Pokemon
+    attr_accessor :species, :form, :level, :personalID, :exp, :iv, :ev, :moves, :item_id, :owner
+    def initialize(species, level, owner = nil, with_moves = true, recheck_form = true, aestheticsRandomness: false)
+      @species, @level, @form, @personalID, @exp, @iv, @ev, @moves = species, level, 0, rand(2**32), 1, {}, {}, []
+    end
+    def egg?; false; end
+  end
+  module GameData
+    class Species
+      def self.try_get(sym) Struct.new(:id_number).new(sym.to_s.length) end
+    end
+  end
+  class CommandMenuList
+    def initialize(keys) @keys = keys end
+    def getCommand(index) @keys[index] end
+  end
+  def pbDebugMenu(show_all = true)
+    $Trainer.party << Pokemon.new(:MEW, 50) if CommandMenuList.new(%w[addpokemon]).getCommand(0) == 'addpokemon'
+  end
+  module PokemonDebugMixin
+    def pbPokemonDebug(pkmn, pkmnid, heldpoke = nil, settingUpBattle = false) pkmn.level = 100 end
+  end
+  class PokemonPartyScreen; include PokemonDebugMixin; end
+  def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, trainerClass = :X, heldItem: nil)
+    $held_item = heldItem
+    $Trainer.party[pokemonIndex] = Pokemon.new(newpoke, 10)
+  end
+  Owner = Struct.new(:name)
+  Trainer = Struct.new(:name, :id, :party, :money)
+  Box = Struct.new(:pokemon)
+  $Trainer = Trainer.new('Aby', 1, [Pokemon.new(:RATTATA, 5)], 100)
+  $PokemonStorage = Struct.new(:boxes).new([Box.new([nil])])
+  $PokemonGlobal = Struct.new(:day_care).new(nil)
+  $game_system = Struct.new(:save_count).new(1)
+
+  # The plugin loads before these stand-ins exist, so the hooks that go on Game and CableClub are put on as the game
+  # itself would have them in place first.
+  module Game
+    def self.save(save_file = nil, safe: false) $game_system.save_count += 1; true end
+    def self.load(save_data) true end
+  end
+  module CableClub
+    def self.do_trade(index, you, your_pkmn) $Trainer.party[index] = your_pkmn end
+  end
+  Game.singleton_class.prepend(DraftWatch::SaveHook)
+  CableClub.singleton_class.prepend(DraftWatch::CableTradeHook)
+
+  link = { 'trainer' => 'Aby', 'code' => 'x' }
+  look = -> { W.look(link, DraftGame.held) }
+  take = -> { out = W.ledger['events'].dup; W.acked(out.length, false, W.ledger); look.(); out }
+  look.(); take.()
+
+  pbDebugMenu
+  look.()
+  e = take.()
+  check("Tectonic: the debug menu, its command and what it made",
+        e.map { |x| [x['k'], x['c'] || x['o']] } == [%w[debug_menu open], %w[debug_menu addpokemon], %w[new debug]], e.inspect)
+  PokemonPartyScreen.new.pbPokemonDebug($Trainer.party[0], 0)
+  e = take.()
+  check("Tectonic: the debug screen of the party, PC and battle setup (one mixin)",
+        e.length == 1 && e[0]['k'] == 'debug_pokemon' && e[0]['c'] == ['level'], e.inspect)
+  pbStartTrade(0, :PIKACHU, 'P', 'Joey', :X, heldItem: :ORANBERRY)
+  look.()
+  e = take.()
+  check("Tectonic: an in-game trade, its keywords passed on", $held_item == :ORANBERRY && e[0]['k'] == 'trade' &&
+        e[1]['o'] == 'trade', e.inspect)
+  CableClub.do_trade(0, Owner.new('Josh'), Pokemon.new(:EEVEE, 20).tap { |m| m.remove_instance_variable(:@draft_from) })
+  look.()
+  e = take.()
+  check("Tectonic: a Cable Club trade, with the other player", e[0]['online'] && e[0]['with'] == 'Josh' &&
+        e[1]['o'] == 'online', e.inspect)
+  Game.save
+  $t = 100
+  Game.load({})
+  check("Tectonic: saving and loading are watched", W.ledger['events'].empty? && W.ledger['saved'].nil?)
+  $game_system.save_count += 1
+  Game.save
+  $game_system.save_count += 3
+  $t = 4000
+  Game.load({})
+  check("Tectonic: saves without the connector are reported", take.().map { |x| [x['k'], x['saves']] } == [['offline', 3]])
+
+  Dir.mktmpdir do |dir|
+    Dir.chdir(dir) do
+      FileUtils.mkdir_p(['Data', 'Plugins/Chasm Battle', 'Plugins/My Cheats', 'Plugins/Draft Connector'])
+      File.write('Data/Scripts.rxdata', 'x')
+      File.write('Plugins/Chasm Battle/a.rb', 'a')
+      File.write('Plugins/My Cheats/b.rb', 'b')
+      File.write('Plugins/Draft Connector/c.rb', 'c')
+      files = DraftGame.game_files
+      check("Tectonic: each plugin folder is a mod, the connector's own left out",
+            files['mods'].map(&:first) == ['Plugins/Chasm Battle', 'Plugins/My Cheats'] && files['game'].match?(/\A\h{8}\z/))
+      $DEBUG = true
+      File.write('Data/PluginScripts.rxdata', 'compiled')
+      check("Tectonic: a debug launch that compiled the plugins is the install's setup run", DraftGame.setup_run?)
+      $DEBUG = false
+    end
+  end
+  exit
+end
+
+%w[rejuvenation tectonic].each do |game|
+  out, st = Open3.capture2e(RbConfig.ruby, __FILE__, game)
+  puts out
+  check("#{game}'s checks ran", st.success?)
+end

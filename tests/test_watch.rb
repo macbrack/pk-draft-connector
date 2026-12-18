@@ -1,0 +1,254 @@
+# Fair play (core/watch.rb with the Rebornverse engine's hooks, games/rebornverse/watch.rb, and Reborn's codes and
+# online trades): what it reports, against stand-ins for the game's own classes (Scripts/Pokemon.rb, Debug.rb,
+# Save.rb, Load.rb, Trading.rb, Online/Trade.rb, Battle.rb). Honest play must report nothing an admin would act on.
+class Scene_Trade   # Online/Trade.rb: the hook goes on only where the game has online trades
+  def initialize(user, index, theirs) @username, @index, @theirchosen = user, index, theirs end
+  def execute_trade
+    $Trainer.party[@index - 1] = @theirchosen
+  end
+end
+require_relative 'support/reborn'
+require 'json'
+
+W = DraftWatch
+$t = 3600
+DraftGame.define_singleton_method(:play_time) { $t }
+
+# Scripts/Pokemon.rb: every Pokemon the game makes goes through new; a copy through clone or Marshal.
+class PokeBattle_Pokemon
+  attr_accessor :species, :dexnum, :form, :level, :personalID, :exp, :iv, :ev, :moves, :item, :trainerID, :eggsteps
+  def initialize(species, level, player = nil, withMoves = true, form = 0)
+    @species, @level, @form, @dexnum = species, level, form, { BULBASAUR: 1, RATTATA: 19, NINJASK: 291, SHEDINJA: 292, MEW: 151 }[species] || 0
+    @personalID, @exp, @iv, @ev, @moves, @item, @trainerID, @eggsteps = rand(2**32), level**3, [10] * 6, [0] * 6, [], nil, 111, 0
+  end
+  def isEgg?; @eggsteps > 0; end
+end
+Mon = PokeBattle_Pokemon
+Box = Struct.new(:pokemon)
+Trainer = Struct.new(:name, :id, :party, :money, :badges) { def numbadges; 0; end }
+$Trainer = Trainer.new('Aby', 111, [Mon.new(:BULBASAUR, 10)], 500, [])
+Storage = Struct.new(:boxes)
+Global = Struct.new(:daycare, :challenge, :pokemonSelectionOriginalParty)
+GameSystem = Struct.new(:save_count)
+$PokemonStorage = Storage.new([Box.new([Mon.new(:RATTATA, 4), nil])])
+$PokemonGlobal = Global.new([[nil, 0], [nil, 0]])
+$game_switches = {}
+$game_system = GameSystem.new(4)
+GAMEVERSION = '19.5.0'
+
+# Scripts/Reborn/RebornScripts.rb: codes by name, each a switch; several names can share one.
+PASSWORD_HASH = { 'doublemoney' => :Moneybags, 'moneybags' => :Moneybags, 'qolcode' => 2001, 'debug' => :MiniDebug_Pass }
+# Its packs: each turns on its codes one by one; a code the game doesn't have is left out.
+BULK_PASSWORDS = { 'qol' => %w[qolcode doublemoney gone], 'nothing' => %w[gone] }
+
+# Scripts/Debug.rb: the debug menu picks a command from its CommandList; the debug screen edits one Pokemon.
+class CommandList
+  def initialize(keys) @keys = keys end
+  def getCommand(index) @keys[index] end
+end
+def pbDebugMenu
+  cmd = CommandList.new(%w[warp addpokemon]).getCommand(1)
+  $Trainer.party << Mon.new(:MEW, 50) if cmd == 'addpokemon'
+end
+def pbPokemonDebug(origin, pkmn, pkmnid = nil, selected = nil, heldpoke = nil)
+  pkmn.iv = [31] * 6
+  $Trainer.party << Marshal.load(Marshal.dump(pkmn)) if $duplicate   # the debug screen's Duplicate
+end
+# Scripts/Save.rb and Load.rb.
+$saves = []
+def saveNew
+  $game_system.save_count += 1
+  $saves << Marshal.dump([$Trainer, $PokemonStorage, $PokemonGlobal, $game_system.save_count])
+  true
+end
+def checkConversions; end
+def load_save(data)
+  $Trainer, $PokemonStorage, $PokemonGlobal, $game_system.save_count = Marshal.load(data)
+  checkConversions
+end
+# Scripts/Trading.rb: an in-game character's trade makes the Pokemon they give.
+def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, online = false, newLevel = nil, trainerID = nil)
+  $Trainer.party[pokemonIndex] = Mon.new(newpoke, newLevel || 10)
+end
+# Battle.rb.
+class PokeBattle_Battle
+  def initialize(opponent, party2, online = false) @opponent, @party2, @online = opponent, party2, online end
+  def isOnline?; @online; end
+  def pbStartBattle(canlose = false) 1 end
+end
+Foe = Struct.new(:name) { def fullname; "Gym Leader #{name}"; end }
+
+LINK = { 'trainer' => 'Aby', 'code' => 'c0de' }
+look = -> { W.look(LINK, DraftGame.held) }
+events = -> { W.ledger['events'] }
+kinds = -> { events.().map { |e| e['k'] } }
+take = -> { out = events.().dup; W.acked(out.length, false, W.ledger); look.(); out }
+
+# ---- the first look ----
+look.()
+first = take.()
+check("the first linked look takes what the save holds as known, and says so",
+      first.map { |e| e['k'] } == ['start'] && first[0]['mons'] == 2 && first[0]['t'] == 3600)
+look.()
+check("honest play with nothing new reports nothing", events.().empty?)
+
+# ---- Pokemon from nowhere ----
+caught = Mon.new(:RATTATA, 5)
+$Trainer.party << caught
+look.()
+e = take.()
+check("a Pokemon made in play is new, from the game", e.length == 1 && e[0]['k'] == 'new' && e[0]['o'] == 'game' &&
+      e[0]['s'] == 'RATTATA' && e[0]['d'] == 19, e.inspect)
+
+pbDebugMenu
+look.()
+e = take.()
+check("the debug menu is reported as opened, with the command chosen",
+      e.select { |x| x['k'] == 'debug_menu' }.map { |x| x['c'] } == %w[open addpokemon], e.inspect)
+check("and a Pokemon it made is new, from the debug menu",
+      e.any? { |x| x['k'] == 'new' && x['o'] == 'debug' && x['s'] == 'MEW' })
+check("a command list outside the debug menu isn't reported", CommandList.new(%w[x]).getCommand(0) == 'x' && events.().empty?)
+
+pbPokemonDebug(nil, caught)
+look.()
+e = take.()
+check("the debug screen is reported with what it changed", e.length == 1 && e[0]['k'] == 'debug_pokemon' &&
+      e[0]['c'] == ['iv'] && e[0]['s'] == 'RATTATA', e.inspect)
+
+$duplicate = true
+pbPokemonDebug(nil, caught)
+$duplicate = false
+look.()
+check("a duplicate of a Pokemon the player has is a copy", kinds.() == %w[debug_pokemon copy], events.().inspect)
+take.()
+
+ninjask = Mon.new(:NINJASK, 20)
+$Trainer.party << ninjask
+look.(); take.()
+shedinja = ninjask.clone   # Evolution.rb: Shedinja is a copy of the Ninjask, made in play
+shedinja.species = :SHEDINJA
+$Trainer.party << shedinja
+look.()
+check("evolution's own copy (Shedinja) is the game's, not a duplicate", events.().empty?, events.().inspect)
+
+edited = Mon.new(:MEW, 70)
+edited.remove_instance_variable(:@draft_from)   # made outside the game: no stamp
+$PokemonStorage.boxes[0].pokemon << edited
+look.()
+e = take.()
+check("a Pokemon with no record of where it came from says so", e.length == 1 && e[0]['o'] == 'none')
+
+care = Mon.new(:BULBASAUR, 7)
+$PokemonGlobal.daycare[0] = [care, 7]
+look.(); take.()
+$PokemonGlobal.daycare[0] = [nil, 0]
+$Trainer.party << care
+look.()
+check("a Pokemon back from the day care isn't new", events.().empty?)
+
+# ---- settings ----
+$game_switches[:Moneybags] = true
+look.()
+e = take.()
+check("a code turned on is reported, by every name it has", e.length == 1 && e[0]['k'] == 'setting' &&
+      e[0]['on'] == [%w[doublemoney moneybags]] && W.payload[0]['codes'] == [%w[doublemoney moneybags]], e.inspect)
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)], true).pbStartBattle
+check("an online battle isn't the first battle under the new settings", events.().empty?)
+PokeBattle_Battle.new([Foe.new('Julia')], []).pbStartBattle
+e = take.()
+check("the next battle is reported with the settings it's fought under", e.length == 1 && e[0]['k'] == 'battle' &&
+      e[0]['vs'] == 'Gym Leader Julia' && e[0]['codes'] == [%w[doublemoney moneybags]], e.inspect)
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).pbStartBattle
+check("and only that one", events.().empty?)
+$game_switches[:Moneybags] = false
+$game_switches[2001] = true
+look.()
+PokeBattle_Battle.new(nil, [Mon.new(:RATTATA, 3)]).pbStartBattle
+e = take.()
+check("a change again: what went off and on, then the next battle (a wild one)",
+      e[0]['off'] == [%w[doublemoney moneybags]] && e[0]['on'] == [['qolcode']] && e[1]['vs'] == 'wild RATTATA',
+      e.inspect)
+
+# ---- saving and loading ----
+saveNew
+$t = 3600 + 2   # loaded again a moment later, at the play time it was written with
+load_save($saves.last)
+check("a save loaded as the connector wrote it reports nothing", events.().empty?, events.().inspect)
+
+$t = 5000
+saveNew
+plain = $saves.last
+$t = 5000 + 7200 + 30
+# Played two hours and saved twice without the connector: the game counts the saves; the connector's stamp stays.
+$game_system.save_count += 2
+$saves << Marshal.dump([$Trainer, $PokemonStorage, $PokemonGlobal, $game_system.save_count])
+load_save($saves.last)
+e = take.()
+check("a save played and saved without the connector reports the play time and saves it missed",
+      e.length == 1 && e[0]['k'] == 'offline' && e[0]['secs'] == 7230 && e[0]['saves'] == 2, e.inspect)
+
+$t = 9000
+saveNew
+tampered = Marshal.load($saves.last)
+tampered[0].party[0].level = 100
+tampered[0].party[0].exp = 1_000_000
+load_save(Marshal.dump(tampered))
+e = take.()
+check("a save whose Pokemon changed outside the game is reported as edited", e.map { |x| x['k'] } == ['edited'], e.inspect)
+
+$t = 9500
+saveNew
+load_save($saves.last)
+$t = 9500
+check("a save loaded just as written reports nothing", events.().empty?, events.().inspect)
+
+# ---- trades ----
+pbStartTrade(0, :RATTATA, 'Ratty', 'Joey')
+look.()
+e = take.()
+check("a trade with an in-game character is reported, and what it gave is from that trade",
+      e[0]['k'] == 'trade' && e[0]['with'] == 'Joey' && !e[0]['online'] && e[0]['gave']['s'] == 'BULBASAUR' &&
+      e[1]['k'] == 'new' && e[1]['o'] == 'trade' && e[1]['w'] == 'Joey', e.inspect)
+theirs = Marshal.load(Marshal.dump(Mon.new(:MEW, 30))).tap { |m| m.remove_instance_variable(:@draft_from) }
+Scene_Trade.new('Josh', 1, theirs).execute_trade
+look.()
+e = take.()
+check("an online trade is reported with the other player, and what came is from them",
+      e[0]['k'] == 'trade' && e[0]['online'] && e[0]['with'] == 'Josh' && e[1]['o'] == 'online' && e[1]['w'] == 'Josh',
+      e.inspect)
+
+# ---- the post ----
+debug_on = $DEBUG
+$DEBUG = true
+watch, count, files, led = W.payload
+check("the post carries the session, debug mode, the version and the settings",
+      watch['session'].match?(/\A\h{8}\z/) && watch['debug'] == true && watch['setup'] == false &&
+      watch['version'] == 'test' && watch['codes'] == [['qolcode']] && count.zero? && led.equal?(W.ledger))
+check("and the game's packs, by name, with only the codes the game has",
+      watch['packs'] == { 'qol' => %w[qolcode doublemoney] }, watch['packs'].inspect)
+$DEBUG = debug_on
+W.files = { 'game' => 'abc', 'mods' => [['patch/Mods/aura.rb', '1-2']] }
+_, _, files, = W.payload
+check("the game's files ride on a post until one carrying them is accepted", files)
+W.acked(0, true, W.ledger)
+check("then not again this launch", !W.payload[2])
+fp = W.fingerprint
+W.note('debug_menu', 'c' => 'open')
+check("something new changes the post's fingerprint", W.fingerprint != fp)
+fp = W.fingerprint
+W.acked(1, false, W.ledger)
+look.()
+check("and its acceptance doesn't (no second post for nothing)", W.fingerprint == fp && events.().empty?)
+
+check("JSON for the payload", W.json({ 'a' => [1, 'x"y', nil, true], 'b' => :sym }) == '{"a":[1,"x\"y",null,true],"b":"sym"}')
+
+before = W.ledger
+W.look({ 'trainer' => 'Aby', 'draft' => 'draft2', 'code' => 'other' }, DraftGame.held)
+check("linking the save to another draft starts a fresh record",
+      W.ledger.equal?(before) && kinds.() == ['start'] && W.ledger['link'] == %w[Aby draft2])
+
+# ---- never into the game ----
+DraftGame.define_singleton_method(:mon_id) { |_| raise 'boom' }
+look.()
+check("a fault in the watch switches it off, and never reaches the game", W.off)
+check("the game's own methods still run under its hooks", saveNew == true && pbStartTrade(0, :MEW, 'M', 'Joey').is_a?(Mon))
