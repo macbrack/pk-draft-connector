@@ -4,10 +4,10 @@
 # for the game's own classes (Scripts/ and the AllGen mod's patch/Mods/, which keep these names).
 require_relative 'support/reborn'
 
-check("the script is built where Reborn loads mods, after every other mod (AllGen's included)",
+check("the script is built where Reborn loads mods, after AllGen's own files",
       GAMES['reborn'][:script] == 'patch/Mods/zzzz_draft_connector.rb' && File.file?(REBORN_SCRIPT))
-check("its badge and banner are built into patch/Graphics, where the marks look for them",
-      %w[badge banner].all? { |f| File.file?(File.join(REBORN_DIR, 'patch', "Graphics/Pictures/Draft/#{f}.png")) })
+check("its marks and banners are built into patch/Graphics, where the marks look for them",
+      %w[badge cross banner banner_undrafted].all? { |f| File.file?(File.join(REBORN_DIR, 'patch', "Graphics/Pictures/Draft/#{f}.png")) })
 
 R = DraftRoster
 def roster(ids)
@@ -42,7 +42,7 @@ end
 Box = Struct.new(:pokemon)
 Storage = Struct.new(:boxes) { def contains?(p) boxes.any? { |b| b.pokemon.any? { |q| q.equal?(p) } } end }
 $PokemonStorage = Storage.new([Box.new([boxed, nil])])
-$PokemonGlobal = Struct.new(:challenge, :pokemonSelectionOriginalParty, :snagMachine, :draft_checks_hidden).new
+$PokemonGlobal = Struct.new(:challenge, :pokemonSelectionOriginalParty, :snagMachine, :draft_checks_hidden, :draft_marks_style).new
 $game_switches = {}
 
 # Scripts/Utilities.rb: the story's way to show the player as someone else, and back.
@@ -206,6 +206,18 @@ check("not for an undrafted Pokemon or an egg", summary.(pika, :drawPageOne) == 
 $PokemonGlobal.draft_checks_hidden = true
 check("hidden checks draw no badge", icon.(rat).empty? && summary.(rat, :drawPageTwo) == [:drawPageTwo])
 $PokemonGlobal.draft_checks_hidden = nil
+$PokemonGlobal.draft_marks_style = :crosses
+check("Red X: an undrafted Pokemon of the player's gets the red X on its icon and every summary page",
+      icon.(pika).map { |d| d[1..] } == [[DraftMarks::CROSS, 42, 44], [DraftMarks::CROSS, 106, 44]] &&
+      pages.all? { |pg| summary.(pika, pg) == [pg, [:overlay, DraftMarks::CROSS, 4, 158]] })
+check("Red X: drafted ones, eggs, empty slots and other people's Pokemon get nothing",
+      icon.(rat).empty? && summary.(rat, :drawPageOne) == [:drawPageOne] && icon.(egg).empty? &&
+      icon.(nil).empty? && icon.(Mon.new(:PIKACHU, 25)).empty?)
+$PokemonGlobal.draft_marks_style = :both
+check("Both: the gold check on drafted Pokemon and the red X on undrafted ones",
+      icon.(rat).map { |d| d[1] } == [DraftMarks::BADGE] * 2 && icon.(pika).map { |d| d[1] } == [DraftMarks::CROSS] * 2 &&
+      summary.(pika, :drawPageOne) == [:drawPageOne, [:overlay, DraftMarks::CROSS, 4, 158]] && icon.(egg).empty?)
+$PokemonGlobal.draft_marks_style = nil
 
 # Battle.rb, Battler.rb, Battle_Scene.rb, PBScene.rb.
 module PBScene
@@ -245,6 +257,18 @@ check("nothing for an SOS ally, a boss with shields up or one not meant to be ca
 $game_switches[:No_Catching] = true
 check("nothing while the story turns catching off", box.(foe.(rat, wild)) == [:base])
 $game_switches[:No_Catching] = false
+$PokemonGlobal.draft_checks_hidden = true
+check("Hide leaves the battle banner as it was", box.(foe.(rat, wild)) == [:base, [:box, DraftMarks::BANNER, 118, 46]])
+DraftMarks.style = :crosses
+check("Red X: an undrafted foe the player can catch gets the UNDRAFTED banner in the same place; a drafted one none",
+      box.(foe.(pika, wild)) == [:base, [:box, DraftMarks::UNDRAFTED_BANNER, 118, 46]] && box.(foe.(rat, wild)) == [:base])
+check("Red X: still nothing on foes that can't be caught",
+      box.(foe.(pika, trainer)) == [:base] && box.(foe.(pika, wild, sos: true)) == [:base])
+DraftMarks.style = :both
+check("Both: DRAFTED on a drafted foe and UNDRAFTED on an undrafted one",
+      box.(foe.(rat, wild)) == [:base, [:box, DraftMarks::BANNER, 118, 46]] &&
+      box.(foe.(pika, wild)) == [:base, [:box, DraftMarks::UNDRAFTED_BANNER, 118, 46]])
+DraftMarks.style = :checks
 
 class EnumOption   # Options.rb
   attr_reader :name, :values, :get, :set, :description
@@ -255,10 +279,18 @@ class PokemonOptionScene
 end
 draft = PokemonOptionScene.new.initOptions
 check("Options lists Draft Checks after the game's own", draft.first == :autorunning &&
-      draft.last.name == 'Draft Checks' && draft.last.values == %w[Show Hide] && draft.last.get.call == 0)
+      draft.last.name == 'Draft Checks' && draft.last.values == ['Checks', 'Red X', 'Both', 'Hide'] && draft.last.get.call == 0)
 draft.last.set.call(1)
-check("Hide saves it with the game and hides the checks", $PokemonGlobal.draft_checks_hidden == true &&
-      !DraftMarks.badges_shown? && draft.last.get.call == 1)
+check("Red X saves it with the game", $PokemonGlobal.draft_marks_style == :crosses &&
+      $PokemonGlobal.draft_checks_hidden == false && DraftMarks.style == :crosses && draft.last.get.call == 1)
+draft.last.set.call(2)
+check("Both saves it with the game", $PokemonGlobal.draft_marks_style == :both && DraftMarks.style == :both &&
+      draft.last.get.call == 2)
+draft.last.set.call(3)
+check("Hide saves it in the older save field, which older connectors read too",
+      $PokemonGlobal.draft_checks_hidden == true && DraftMarks.style == :hidden && draft.last.get.call == 3)
 draft.last.set.call(0)
+check("Checks clears both", !$PokemonGlobal.draft_checks_hidden && !$PokemonGlobal.draft_marks_style &&
+      DraftMarks.style == :checks)
 R.bits = roster([])
 check("without a draft in force the option isn't there", PokemonOptionScene.new.initOptions == [:autorunning])

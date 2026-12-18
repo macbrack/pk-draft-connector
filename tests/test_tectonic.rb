@@ -6,8 +6,9 @@ require_relative 'support/tectonic'
 check("the plugin is built into Plugins/Draft Connector with a meta.txt that loads it after the game's plugins",
       File.file?(TEC_SCRIPT) && File.read(File.join(TEC_DIR, 'Plugins/Draft Connector/meta.txt'))
         .match?(/\AName\s+= Draft Connector\nVersion\s+= test\nRequires\s+= Chasm Modding Base\n/))
-check("its badge is built into Graphics, where the marks look for it",
-      File.file?(File.join(TEC_DIR, "#{DraftMarks::BADGE}.png")) && !Dir.exist?(File.join(TEC_DIR, 'patch')))
+check("its check and red X are built into Graphics, where the marks look for them",
+      [DraftMarks::BADGE, DraftMarks::CROSS].all? { |f| File.file?(File.join(TEC_DIR, "#{f}.png")) } &&
+      !Dir.exist?(File.join(TEC_DIR, 'patch')))
 
 R = DraftRoster
 def roster(ids)
@@ -42,7 +43,7 @@ $Trainer = Struct.new(:name, :party, :id, :badges, :money, :pokedex, :trainer_ty
   def public_ID; id & 0xFFFF; end
 end.new('Aby', [rat, arat, pika, egg], 0x1234ABCD, [true, false, true], 5000, Dex.new(40, 90), :PLAYER)
 $PokemonStorage = Struct.new(:boxes).new([Box.new([boxed, nil], false), Box.new([given], true)])
-$PokemonGlobal = Struct.new(:challenge, :draft_checks_hidden).new(nil, nil)
+$PokemonGlobal = Struct.new(:challenge, :draft_checks_hidden, :draft_marks_style).new
 
 check("it sends the game's own number, key, form and level of each Pokemon",
       DraftGame.entry(arat) == [23, 'ARATTATA', 0, 12] && DraftGame.entry(boxed) == [31, 'RAICHU', 1, 12])
@@ -167,6 +168,18 @@ check("the summary draws the badge under the shiny star", $drawn == [:base, [:pa
 $PokemonGlobal.draft_checks_hidden = true
 check("hidden checks draw no badge", icons.(rat)[1].empty? && ($drawn.clear; PokemonSummary_Scene.new(rat).drawPage(1); $drawn == [:base]))
 $PokemonGlobal.draft_checks_hidden = nil
+$PokemonGlobal.draft_marks_style = :crosses
+icon, drawn = icons.(pika)
+check("Red X: an undrafted Pokemon of the player's gets the red X on its own copy of the icon, and in the summary",
+      icon.pic.copied? && drawn == [[icon.bitmap, DraftMarks::CROSS, 42, 44], [icon.bitmap, DraftMarks::CROSS, 106, 44]] &&
+      ($drawn.clear; PokemonSummary_Scene.new(pika).drawPage(1); $drawn == [:base, [:page, DraftMarks::CROSS, 4, 158]]))
+check("Red X: drafted ones, eggs and other people's Pokemon get nothing, and keep the shared picture",
+      !icons.(rat)[0].pic.copied? && icons.(egg)[1].empty? && icons.(Pokemon.new(:PIKACHU))[1].empty?)
+$PokemonGlobal.draft_marks_style = :both
+check("Both: the gold check on drafted Pokemon and the red X on undrafted ones",
+      icons.(rat)[1].map { |d| d[1] } == [DraftMarks::BADGE] * 2 && icons.(pika)[1].map { |d| d[1] } == [DraftMarks::CROSS] * 2 &&
+      icons.(egg)[1].empty?)
+$PokemonGlobal.draft_marks_style = nil
 
 Battle = Struct.new(:trainer, :boss) do
   def trainerBattle?; trainer; end
@@ -189,6 +202,18 @@ check("nothing in a trainer or Avatar battle, on the player's side, or for an un
       box.(Battler.new(rat, Battle.new(false, true), :RATTATA, 7, true)) == [:base] &&
       box.(Battler.new(rat, wild, :RATTATA, 7, false)) == [:base] &&
       box.(Battler.new(pika, wild, :PIKACHU, 7, true)) == [:base])
+$PokemonGlobal.draft_checks_hidden = true
+check("Hide leaves the battle mark as it was", box.(Battler.new(rat, wild, :RATTATA, 7, true)).size == 2)
+DraftMarks.style = :crosses
+check("Red X: an undrafted wild foe gets the red X after its level; a drafted one, or a trainer's, nothing",
+      box.(Battler.new(pika, wild, :PIKACHU, 7, true)) == [:base, [:box, DraftMarks::CROSS, 16 + 162 + 16 + 2, 16]] &&
+      box.(Battler.new(rat, wild, :RATTATA, 7, true)) == [:base] &&
+      box.(Battler.new(pika, Battle.new(true, false), :PIKACHU, 7, true)) == [:base])
+DraftMarks.style = :both
+check("Both: the gold check after a drafted foe's level, the red X after an undrafted one's",
+      box.(Battler.new(rat, wild, :RATTATA, 7, true))[1][1] == DraftMarks::BADGE &&
+      box.(Battler.new(pika, wild, :PIKACHU, 7, true))[1][1] == DraftMarks::CROSS)
+DraftMarks.style = :checks
 
 class EnumOption
   attr_reader :name, :values, :get, :set
@@ -200,10 +225,16 @@ end
 opts = PokemonOption_Scene_UserInterface.new.pbAddOnOptions([])
 draft = opts.last
 check("Options > User Interface has Draft Checks after the game's own", opts.first == :screen_size &&
-      draft.name == 'Draft Checks' && draft.values == %w[Show Hide] && draft.get.call == 0)
+      draft.name == 'Draft Checks' && draft.values == ['Checks', 'Red X', 'Both', 'Hide'] && draft.get.call == 0)
 draft.set.call(1)
-check("Hide saves it with the game and hides the checks", $PokemonGlobal.draft_checks_hidden == true &&
-      !DraftMarks.badges_shown? && draft.get.call == 1)
+check("Red X saves it with the game", $PokemonGlobal.draft_marks_style == :crosses && DraftMarks.style == :crosses &&
+      draft.get.call == 1)
+draft.set.call(2)
+check("Both saves it with the game", $PokemonGlobal.draft_marks_style == :both && DraftMarks.style == :both &&
+      draft.get.call == 2)
+draft.set.call(3)
+check("Hide saves it in the older save field", $PokemonGlobal.draft_checks_hidden == true &&
+      DraftMarks.style == :hidden && draft.get.call == 3)
 draft.set.call(0)
 R.bits = roster([])
 check("without a draft in force the option isn't there",

@@ -18,15 +18,17 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims, the payload, when to post.
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
+- `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
+  gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
   game defines the same methods; core calls nothing else game-specific.
 - `games/rebornverse/`: what Reborn and Rejuvenation share (the same engine): most of `DraftGame`, and in `marks.rb`
-  who gets a mark and the per-save switch. Their own `game.rb` adds only `other_character?`, `player_id` and
+  who gets a mark and the battle banners. Their own `game.rb` adds only `other_character?`, `player_id` and
   `badge_art`; their `marks.rb` draws on their screens and defines `catchable?`.
 - `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks. Rejuvenation blocks with the engine's
   battle-only `unusable` flag; Reborn and Tectonic have none, so a battle-long mark does it (Reborn: the battle's own
   count, first send-out and switch checks; Tectonic: `Pokemon#able?`).
-- `assets/`: pictures every game uses (the check badge); `assets/banner/` the DRAFTED banner of the Rebornverse games'
+- `assets/`: pictures every game uses (the check badge and red X); `assets/banner/` the DRAFTED and UNDRAFTED banners of the Rebornverse games'
   databoxes; a game's own go in `games/<game>/Graphics`.
 - `tools/build.rb`, `GAMES`: each game's sources in load order, where its script and assets go. A new source file
   must be listed there (`tests/test_build.rb` fails otherwise).
@@ -47,8 +49,9 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 5. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Reborn: `Scripts/`, and
    `patch/Mods/` where the AllGen mod replaces whole files such as `Battle.rb`; Tectonic: the
    plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
-6. The built script loads last in Rejuvenation and Reborn (`patch/Mods/zzzz_`) so no other mod (the Aura pack,
-   Reborn's AllGen) can alias over its hooks.
+6. The built script loads after the base mods in Rejuvenation and Reborn (`patch/Mods/zzzz_`, after the Aura pack
+   and AllGen's own files). A customised AllGen can add files that sort later (`zzzzz_...`); the hooks are prepends,
+   so they still run first, but check such files never replace a method the connector hooks.
 
 ## Commands
 Session start: `git config core.hooksPath .githooks` (the pre-push hook runs the check). The check is

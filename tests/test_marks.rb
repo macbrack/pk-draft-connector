@@ -1,10 +1,10 @@
 # Draft marks (games/rejuvenation/marks.rb): a badge on the player's own drafted Pokemon in the PC boxes and the
 # summary screen, and a "DRAFTED" banner on Pokemon the player can catch (or snag) whose family is drafted. Nothing without a draft.
-# The PC box menu hides or shows the badges per save.
+# The PC box menu's Draft Marks picks Checks, Red X (the other way round: a red X and UNDRAFTED) or Hide per save.
 require_relative 'support/rejuvenation'
 
-check("the badge and banner graphics are built into patch/Graphics, where the marks look for them",
-      %w[badge banner].all? { |f| File.exist?(File.join(REJUV_DIR, 'patch', "#{DraftMarks::BADGE.sub('badge', f)}.png")) })
+check("the marks and banners are built into patch/Graphics, where the marks look for them",
+      %w[badge cross banner banner_undrafted].all? { |f| File.exist?(File.join(REJUV_DIR, 'patch', "#{DraftMarks::BADGE.sub('badge', f)}.png")) })
 
 R = DraftRoster
 def roster(ids)
@@ -122,40 +122,70 @@ check("Illusion: the banner follows the disguise the box shows, not the real spe
        banner.(wild.(rat, effects: { Illusion: foe.(pika) })).size == 1)
 check("a databox with no Pokemon draws nothing extra", banner.(wild.(nil)).empty?)
 
-# The PC box menu's toggle (Storage_Registry.rb's :box_commands_menu, built by PokemonStorageScreen#pbBoxCommands).
+# The PC box menu's Draft Marks command (Storage_Registry.rb's :box_commands_menu, built by
+# PokemonStorageScreen#pbBoxCommands; the list is PokemonStorageScene#pbShowCommands, -1 for B).
 class PokemonGlobalMetadata; end
 $PokemonGlobal = PokemonGlobalMetadata.new
 BoxScreen = Struct.new(:held, :said, :scene) do
   def pbHeldPokemon; held; end
   def pbDisplay(msg) said << msg end
 end
-BoxScene = Struct.new(:redraws) { def pbHardRefresh; self.redraws += 1 end }
+BoxScene = Struct.new(:redraws, :answer, :asked) do
+  def pbHardRefresh; self.redraws += 1 end
+  def pbShowCommands(msg, commands, index = 0) self.asked = [msg, commands, index]; answer end
+end
 box_menu = ->(screen) { MenuHandlers.build(:box_commands_menu, screen, 0) }
-pick = ->(screen, label) { names, _, acts = box_menu.(screen); acts[names.index(label)].call(screen, 0) }
+pick = ->(screen, answer) do
+  screen.scene.answer = answer
+  names, _, acts = box_menu.(screen)
+  acts[names.index("Draft Marks")].call(screen, 0)
+end
 screen = BoxScreen.new(nil, [], BoxScene.new(0))
 
-check("a save from before the option (nothing stored) shows the checks",
-       $PokemonGlobal.draft_checks_hidden.nil? && badges.(pika).size == 2 && box_menu.(screen)[0] == ["Hide Draft Checks"])
-pick.(screen, "Hide Draft Checks")
-check("Hide Draft Checks saves the choice, redraws the box and says so",
-       $PokemonGlobal.draft_checks_hidden == true && screen.scene.redraws == 1 && screen.said == ["Draft checks are hidden."])
-check("hidden: no badge on box icons or the summary, and the menu offers to show them again",
-       badges.(pika).empty? && badges.(boxed).empty? && summary.(pika) == [:status] &&
-       box_menu.(screen)[0] == ["Show Draft Checks"])
-check("hiding the checks leaves the battle banner alone", banner.(wild.(pika)).size == 1)
-pick.(screen, "Show Draft Checks")
-check("Show Draft Checks brings them back",
-       $PokemonGlobal.draft_checks_hidden == false && badges.(pika).size == 2 && summary.(pika).size == 2 &&
-       screen.said.last == "Draft checks are shown.")
+check("a save from before the choice (nothing stored) shows the checks; the box menu has Draft Marks",
+       $PokemonGlobal.draft_checks_hidden.nil? && badges.(pika).size == 2 && box_menu.(screen)[0] == ["Draft Marks"])
+pick.(screen, 1)
+check("Draft Marks lists Checks, Red X and Hide, the current one picked",
+       screen.scene.asked[1] == ["Checks", "Red X", "Both", "Hide"] && screen.scene.asked[2] == 0)
+check("Red X saves the choice and redraws the box",
+       $PokemonGlobal.draft_marks_style == :crosses && DraftMarks.style == :crosses && screen.scene.redraws == 1)
+check("Red X: the player's undrafted Pokemon get the red X on both frames and in the summary; drafted ones nothing",
+       badges.(rat).map { |_, f, x, y| [f, x, y] } == [[DraftMarks::CROSS, 46, 48], [DraftMarks::CROSS, 118, 48]] &&
+       summary.(rat) == [:status, [DraftMarks::CROSS, 4, 158, 0, 0, -1, -1]] &&
+       badges.(pika).empty? && badges.(boxed).empty? && summary.(pika) == [:status])
+check("Red X: eggs, empty slots and other people's Pokemon get nothing",
+       badges.(Mon.new(19, true)).empty? && badges.(nil).empty? && badges.(Mon.new(19)).empty?)
+check("Red X: an undrafted foe the player can catch gets the UNDRAFTED banner where DRAFTED goes; drafted ones none",
+       banner.(wild.(rat)) == [[:box, DraftMarks::UNDRAFTED_BANNER, 18, 74]] && banner.(wild.(pika)).empty? &&
+       boss_banner.(wild.(rat, boss: true, capturable: true)) == [[:bossbar, DraftMarks::UNDRAFTED_BANNER, 128, 57]])
+check("Red X: still nothing on a foe that can't be caught or the player's own side",
+       banner.(foe.(rat, battle: trainer)).empty? && banner.(wild.(rat, index: 0)).empty?)
+pick.(screen, 2)
+check("Both: the gold check on drafted Pokemon and the red X on undrafted ones, in the PC, summary and battle",
+       DraftMarks.style == :both && badges.(pika).map { |_, f, _, _| f } == [DraftMarks::BADGE] * 2 &&
+       badges.(rat).map { |_, f, _, _| f } == [DraftMarks::CROSS] * 2 &&
+       summary.(rat) == [:status, [DraftMarks::CROSS, 4, 158, 0, 0, -1, -1]] &&
+       banner.(wild.(pika)) == [[:box, DraftMarks::BANNER, 18, 74]] &&
+       banner.(wild.(rat)) == [[:box, DraftMarks::UNDRAFTED_BANNER, 18, 74]] && badges.(Mon.new(19, true)).empty?)
+pick.(screen, 3)
+check("Hide: no marks on box icons or the summary, and the menu shows it picked next time",
+       $PokemonGlobal.draft_checks_hidden == true && badges.(pika).empty? && badges.(rat).empty? &&
+       summary.(pika) == [:status] && (pick.(screen, -1); screen.scene.asked[2] == 3))
+check("Hide leaves the battle banner as it always was", banner.(wild.(pika)) == [[:box, DraftMarks::BANNER, 18, 74]] &&
+       banner.(wild.(rat)).empty?)
+check("B (cancel) changes nothing and redraws nothing", DraftMarks.style == :hidden && screen.scene.redraws == 3)
+pick.(screen, 0)
+check("Checks brings the gold checks back",
+       DraftMarks.style == :checks && badges.(pika).size == 2 && summary.(pika).size == 2 && badges.(rat).empty?)
 holding = BoxScreen.new(pika, [], BoxScene.new(0))
-pick.(holding, "Hide Draft Checks")
+pick.(holding, 1)
 check("while a Pokemon is held, nothing changes (its icon couldn't be redrawn)",
-       $PokemonGlobal.draft_checks_hidden == false && holding.scene.redraws == 0 && holding.said.size == 1)
+       DraftMarks.style == :checks && holding.scene.redraws == 0 && holding.scene.asked.nil? && holding.said.size == 1)
 R.bits = roster([])
 check("no draft in force: the box menu has no draft command", box_menu.(screen)[0].empty?)
 R.bits = roster([25, 26])
 $PokemonGlobal = nil
-check("no game loaded yet ($PokemonGlobal nil): the checks count as shown", DraftMarks.badges_shown?)
+check("no game loaded yet ($PokemonGlobal nil): checks", DraftMarks.style == :checks)
 
 check("draft marks never rescue (with $DEBUG on a raise is costly; databox refresh runs every HP animation frame)",
       !File.read(File.join(__dir__, '..', 'games', 'rejuvenation', 'marks.rb'), encoding: 'utf-8').match?(/\brescue\b/))
