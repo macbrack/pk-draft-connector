@@ -16,6 +16,7 @@ module DraftUpdate
   PREFIX = 'draft-update v1 '
   CACHE_FILE = 'draft_update.txt'
   CHECK_EVERY = 120          # map frames between looks for a moment to tell the player (about 3 s at 40 fps)
+  RED = '\\c[2]'             # the message box's red: Essentials' text colour 2, in Rejuvenation, Reborn and Tectonic
   CACHE_KEEP = 8             # requirements kept on disk (one per link in use, as the roster's)
 
   @need = nil                # [version, block at] of the roster message read last, nil while there's none
@@ -68,7 +69,8 @@ module DraftUpdate
       m && m.captures.map(&:to_i)
     end
 
-    # What the player is told: before the hour is up, how long they have; after, that battles wait for it.
+    # What the player is told, in red (the message box's colour 2 in every game, so it stands out from the story's
+    # text): before the hour is up, how long they have; after, that battles wait for it.
     def message(now = Time.now.to_i, need = @need)
       return '' if need.nil?
       text = if locked?(now, need)
@@ -78,7 +80,7 @@ module DraftUpdate
                _INTL("Pokémon Draft Connector {1} is out. Update within {2} minutes, or your Pokémon can't battle " \
                      "until you do.", need[0], mins)
              end
-      text + ' ' + where_to_get
+      RED + text + ' ' + where_to_get
     end
 
     # Where the update is: the title menu while it offers one (core/install.rb), else Discord.
