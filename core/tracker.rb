@@ -10,6 +10,8 @@
 # Several link files can sit side by side (two players, or one in two drafts), each claimed by its own save. A new
 # /gamelink has a new code, so it waits for a save again. Each game's adapter calls `saved` after a save succeeds.
 #
+# A link nobody has claimed yet is announced in game, once per launch, so the player knows to save (`tell_unclaimed`).
+#
 # Each post also carries the fair play watch's report (core/watch.rb, `watch`), which is trimmed once the post is
 # accepted.
 #
@@ -44,6 +46,7 @@ module DraftTracker
   @link_stamp = nil          # what `link` was last worked out from (cleared with it: an F12 reset loads this again)
   @session_claims ||= {}     # claims taken this session, kept for when draft_claims.txt can't be written (and over
                              # an F12 reset, which loads this file again but is the same session)
+  @told_unclaimed ||= {}     # link codes the player was told are waiting for a save (kept over an F12 reset)
   @urgent = false            # post at the first chance, without waiting for things to hold still (DraftTracker.now)
 
   class << self
@@ -56,6 +59,7 @@ module DraftTracker
       return if @frames < CHECK_EVERY && !(@urgent && !busy?)
       @frames = 0
       look
+      tell_unclaimed
     rescue StandardError => e
       # a tracker fault must never stop the game: switch off for this session (so it never raises twice)
       @off = true
@@ -95,6 +99,20 @@ module DraftTracker
     rescue StandardError => e
       @off = true
       echoln("Draft tracker switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+    end
+
+    # A link file is in the folder but no save has claimed it, and this playthrough has no link: nothing syncs until
+    # the player saves, so say so once per launch (per link) on a quiet overworld. A player who relinks and plays on
+    # without saving would otherwise never know why the bot sees nothing.
+    def tell_unclaimed
+      return unless DraftGame.ready? && DraftUpdate.quiet?
+      id = DraftGame.player_id
+      return if id.nil? || link
+      claims = @session_claims.merge(read_claims)
+      codes = links.map { |l| l['code'] }.reject { |c| claims.key?(c) || @told_unclaimed[c] }
+      return if codes.empty?
+      codes.each { |c| @told_unclaimed[c] = true }
+      DraftUpdate.say(_INTL('Draft link found. Save the game once to link this playthrough to the draft bot.'))
     end
 
     def busy?

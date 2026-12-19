@@ -30,6 +30,21 @@ Dir.mktmpdir do |dir|
     File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "c0de"}')
     look.(1004); look.(1005)
     check("a new link file waits for the player to save", posts.empty? && !File.exist?(T::CLAIMS_FILE))
+    told = []
+    Kernel.define_singleton_method(:pbMessage) { |t| told << t }
+    $game_temp = Struct.new(:message_window_showing).new(false)
+    $game_player = Struct.new(:moving) { def moving?; moving; end }.new(false)
+    T.tell_unclaimed
+    T.tell_unclaimed
+    check("a link nobody has claimed is announced once, telling the player to save", told.length == 1 && told[0].include?("Save the game"))
+    $game_player.moving = true
+    File.write('draft_link-other.json', '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Other", "code": "0ther"}')
+    T.tell_unclaimed
+    check("not while the player is walking", told.length == 1)
+    $game_player.moving = false
+    T.tell_unclaimed
+    check("another unclaimed link is announced too", told.length == 2)
+    File.delete('draft_link-other.json')
     T.saved
     check("saving claims it for the playthrough saved", File.read(T::CLAIMS_FILE) == "c0de 111\n")
     T.thread&.join
