@@ -222,6 +222,7 @@ end
 # The overworld drives it, and a fault switches it off instead of stopping the game.
 looks = 0
 R.singleton_class.send(:define_method, :look) { |*a| looks += 1 }
+R.instance_variable_set(:@looked, true)   # the first frame of a launch looks at once: that's checked below
 class Scene_Map; def update; @ran = (@ran || 0) + 1; end; attr_reader :ran; end
 DraftHook.install
 scene = Scene_Map.new
@@ -230,6 +231,15 @@ check("Scene_Map#update looks every #{R::CHECK_EVERY} frames", looks == 2 && sce
 R.singleton_class.send(:define_method, :look) { |*a| looks += 1; raise NoMethodError, "broken" }
 (R::CHECK_EVERY * 2).times { scene.update }
 check("a fault switches it off", R.off && looks == 3)
+
+# The first frame of a launch looks at once, so a loaded save has its marks from the start.
+R.off = false
+R.instance_variable_set(:@looked, false); R.instance_variable_set(:@frames, 0)
+looks = 0
+scene.update
+check("the first frame of a launch looks at once", looks == 1)
+scene.update
+check("and then every #{R::CHECK_EVERY} frames", looks == 1)
 
 
 # A damaged byte in the cache (a crash mid-write, a sync tool, an editor's encoding) used to raise on every read, so

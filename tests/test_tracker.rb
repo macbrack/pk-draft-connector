@@ -45,8 +45,11 @@ Dir.mktmpdir do |dir|
     T.tell_unclaimed
     check("another unclaimed link is announced too", told.length == 2)
     File.delete('draft_link-other.json')
+    roster_looks = 0
+    DraftRoster.singleton_class.send(:define_method, :look) { |*a| roster_looks += 1 }
     T.saved
     check("saving claims it for the playthrough saved", File.read(T::CLAIMS_FILE) == "c0de 111\n")
+    check("and reads its roster at once, so the marks are there", roster_looks == 1)
     T.thread&.join
     check("and the save is posted at once, to the link's webhook",
           posts.length == 1 && posts[0][0] == "https://discord.com/api/webhooks/1/x")
