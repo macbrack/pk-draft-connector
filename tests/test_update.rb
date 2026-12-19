@@ -32,6 +32,8 @@ check("out of date but within the hour: battles go on", U.outdated? && !U.locked
 check("and from the time the bot gave they don't", U.locked?(5000))
 check("the player is told how long they have, then why they can't battle",
       U.message(4000).include?("Update within 17 minutes") && U.message(5000).include?("can't battle until you update"))
+check("in the message box's red (colour 2), both before and after the hour",
+      U.message(4000).start_with?('\\c[2]') && U.message(5000).start_with?('\\c[2]'))
 U.need = nil
 check("no requirement: nothing to do", !U.outdated? && !U.locked?(9_999_999_999))
 check("a requirement dropped mid-battle (the roster thread) never raises",
@@ -70,7 +72,8 @@ check("within the hour nothing is blocked", battle.pbStartBattle == 1 && battle.
 U.need = ['1.12.0', Time.now.to_i - 1]
 battle = PokeBattle_Battle.new
 check("past it the battle is lost at once, saying why",
-      battle.pbStartBattle == 2 && $messages.last.include?("update the Pokémon Draft Connector to 1.12.0"),
+      battle.pbStartBattle == 2 && $messages.last.include?("update the Pokémon Draft Connector to 1.12.0") &&
+        $messages.last.start_with?('\\c[2]'),
       $messages.last.to_s)
 check("and nothing stays on the Pokemon", $Trainer.party.none? { |p| p.instance_variable_defined?(:@unusable) })
 $game_switches[:NotPlayerCharacter] = true
@@ -96,7 +99,8 @@ frames.()
 check("never while an event runs", $messages.empty?)
 $game_system.map_interpreter.running = false
 frames.()
-check("told once things are quiet", $messages.length == 1 && $messages[0].include?("Update within"))
+check("told once things are quiet, in red", $messages.length == 1 && $messages[0].include?("Update within") &&
+                                           $messages[0].start_with?('\\c[2]'))
 frames.(U::CHECK_EVERY * 3)
 check("and not again on its own", $messages.length == 1)
 U.battled
