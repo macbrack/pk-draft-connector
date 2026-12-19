@@ -122,14 +122,15 @@ module DraftGame
       !battle.instance_variable_get(:@opponent).nil?
     end
 
-    # Who a battle is against: the trainers' names, or the wild Pokemon's species.
+    # Who a battle is against: the trainers' names, or the wild Pokemon's species. Rejuvenation keeps each side as a
+    # list of parties (@party2[0] is the foe's), Reborn as one party.
     def opponent_of(battle)
       foe = battle.instance_variable_get(:@opponent)
       if foe
         names = Array(foe).compact.map { |t| t.respond_to?(:fullname) ? t.fullname : t.name }
         return names.join(' & ')
       end
-      wild = (battle.instance_variable_get(:@party2) || []).compact.first
+      wild = Array(battle.instance_variable_get(:@party2)).flatten.compact.first
       wild ? "wild #{wild.species}" : 'wild'
     end
 
@@ -146,47 +147,31 @@ module DraftGame
   end
 end
 
-module DraftWatch
-  # The engine's top-level methods (private methods of Object): the debug menu, the debug screen for a Pokemon,
-  # saving and loading, and trades with in-game characters.
-  module EngineHook
-    private
+# The engine's top-level methods (private methods of Object): the debug menu, the debug screen for a Pokemon,
+# saving and loading, and trades with in-game characters.
+DraftHook.around('Object', :pbDebugMenu, :watch) do |game, *args|
+  DraftWatch.debug_menu { game.call(*args) }
+end
 
-    def pbDebugMenu(*args)
-      DraftWatch.debug_menu { super }
-    end
+DraftHook.around('Object', :pbPokemonDebug, :watch) do |game, origin, pkmn, *rest|
+  DraftWatch.pokemon_debug(pkmn) { game.call(origin, pkmn, *rest) }
+end
 
-    def pbPokemonDebug(origin, pkmn, *rest)
-      DraftWatch.pokemon_debug(pkmn) { super }
-    end
+DraftHook.around('Object', :saveNew, :watch) do |game, *args|
+  DraftWatch.saving
+  game.call(*args)
+end
 
-    def saveNew(*args)
-      DraftWatch.saving
-      super
-    end
+DraftHook.around('Object', :checkConversions, :watch) do |game, *args|
+  DraftWatch.loaded
+  game.call(*args)
+end
 
-    def checkConversions(*args)
-      DraftWatch.loaded
-      super
-    end
-
-    def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, *rest, **kw)
-      partner = DraftGame.online_partner(rest)
-      DraftWatch.trade(pokemonIndex, partner || trainerName, !partner.nil?) { super }
-    end
+DraftHook.around('Object', :pbStartTrade, :watch) do |game, pokemonIndex, newpoke, nickname, trainerName, *rest, **kw|
+  partner = DraftGame.online_partner(rest)
+  DraftWatch.trade(pokemonIndex, partner || trainerName, !partner.nil?) do
+    game.call(pokemonIndex, newpoke, nickname, trainerName, *rest, **kw)
   end
 end
 
-class PokeBattle_Pokemon
-  prepend DraftWatch::PokemonHook
-end
-
-class CommandList
-  prepend DraftWatch::CommandHook
-end
-
-class PokeBattle_Battle
-  prepend DraftWatch::BattleHook
-end
-
-Object.prepend(DraftWatch::EngineHook)
+DraftWatch.hook(pokemon: 'PokeBattle_Pokemon', commands: 'CommandList')

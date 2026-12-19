@@ -163,66 +163,38 @@ module DraftGame
   end
 end
 
-module DraftWatch
-  # The game's top-level methods (private methods of Object): the debug menu and trades with in-game characters.
-  module EngineHook
-    private
+# The game's top-level methods (private methods of Object): the debug menu and trades with in-game characters.
+DraftHook.around('Object', :pbDebugMenu, :watch) do |game, *args|
+  DraftWatch.debug_menu { game.call(*args) }
+end
 
-    def pbDebugMenu(*args)
-      DraftWatch.debug_menu { super }
-    end
-
-    def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, *rest, **kw)
-      DraftWatch.trade(pokemonIndex, trainerName, false) { super }
-    end
-  end
-
-  # The debug screen for one Pokemon (the party's, the PC's and the battle setup's all share it).
-  module PokemonDebugHook
-    def pbPokemonDebug(pkmn, *rest)
-      DraftWatch.pokemon_debug(pkmn) { super }
-    end
-  end
-
-  # Saving and loading (Essentials' Game module).
-  module SaveHook
-    def save(*args, **kw)
-      DraftWatch.saving
-      super
-    end
-
-    def load(*args, **kw)
-      result = super
-      DraftWatch.loaded
-      result
-    end
-  end
-
-  # A Cable Club trade with another player's game.
-  module CableTradeHook
-    def do_trade(index, you, your_pkmn)
-      DraftWatch.guard { your_pkmn.instance_variable_set(:@draft_from, ['online', you.name.to_s]) }
-      DraftWatch.trade(index, you.name, true) { super }
-    end
+DraftHook.around('Object', :pbStartTrade, :watch) do |game, pokemonIndex, newpoke, nickname, trainerName, *rest, **kw|
+  DraftWatch.trade(pokemonIndex, trainerName, false) do
+    game.call(pokemonIndex, newpoke, nickname, trainerName, *rest, **kw)
   end
 end
 
-class Pokemon
-  prepend DraftWatch::PokemonHook
+# The debug screen for one Pokemon (the party's, the PC's and the battle setup's all share it).
+DraftHook.around('PokemonDebugMixin', :pbPokemonDebug, :watch) do |game, pkmn, *rest|
+  DraftWatch.pokemon_debug(pkmn) { game.call(pkmn, *rest) }
 end
 
-class CommandMenuList
-  prepend DraftWatch::CommandHook
+# Saving and loading (Essentials' Game module).
+DraftHook.around('Game', :save, :watch, singleton: true) do |game, *args, **kw|
+  DraftWatch.saving
+  game.call(*args, **kw)
 end
 
-class PokeBattle_Battle
-  prepend DraftWatch::BattleHook
+DraftHook.around('Game', :load, :watch, singleton: true) do |game, *args, **kw|
+  result = game.call(*args, **kw)
+  DraftWatch.loaded
+  result
 end
 
-module PokemonDebugMixin
-  prepend DraftWatch::PokemonDebugHook
+# A Cable Club trade with another player's game.
+DraftHook.around('CableClub', :do_trade, :watch, singleton: true) do |game, index, you, your_pkmn|
+  DraftWatch.guard { your_pkmn.instance_variable_set(:@draft_from, ['online', you.name.to_s]) }
+  DraftWatch.trade(index, you.name, true) { game.call(index, you, your_pkmn) }
 end
 
-Object.prepend(DraftWatch::EngineHook)
-Game.singleton_class.prepend(DraftWatch::SaveHook) if defined?(Game)
-CableClub.singleton_class.prepend(DraftWatch::CableTradeHook) if defined?(CableClub)
+DraftWatch.hook(pokemon: 'Pokemon', commands: 'CommandMenuList')

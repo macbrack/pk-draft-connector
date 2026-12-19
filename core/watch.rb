@@ -543,37 +543,36 @@ module DraftWatch
     end
   end
 
-  # Every Pokemon the game makes is stamped with where it came from (DraftWatch.origin).
-  module PokemonHook
-    def initialize(...)
-      super
+  # The hooks every game shares, on its own classes: its Pokemon, its debug menu's command list.
+  def self.hook(pokemon:, commands:)
+    # Every Pokemon the game makes is stamped with where it came from (DraftWatch.origin).
+    DraftHook.around(pokemon, :initialize, :watch) do |game, *args, **kw, &blk|
+      game.call(*args, **kw, &blk)
       DraftWatch.guard { @draft_from = DraftWatch.origin }
     end
-
-    def initialize_copy(other)
-      super
+    DraftHook.around(pokemon, :initialize_copy, :watch) do |game, other|
+      game.call(other)
       DraftWatch.guard { @draft_from = DraftWatch.origin(true) }
     end
-  end
 
-  # A debug menu command chosen (the debug menu's command list).
-  module CommandHook
-    def getCommand(index)
-      cmd = super
+    # A debug menu command chosen.
+    DraftHook.around(commands, :getCommand, :watch) do |game, index|
+      cmd = game.call(index)
       DraftWatch.note('debug_menu', 'c' => cmd.to_s) if cmd && DraftWatch.debug?
       cmd
     end
-  end
 
-  # The first battle after the settings changed, every trainer battle, to see what it won, and the free switches
-  # each battle had (a battle against another player's game is left out of all three).
-  module BattleHook
-    def pbStartBattle(*args)
-      vs = DraftGame.opponent_of(self)
-      online = DraftGame.online_battle?(self)
-      DraftWatch.battle(vs, online)
-      fight = online || !DraftGame.trainer_battle?(self) ? nil : DraftWatch.fight(vs)
-      result = super
+    # The first battle after the settings changed, every trainer battle, to see what it won, and the free switches
+    # each battle had (a battle against another player's game is left out of all three). Declared after the game's
+    # own battle hook, so it's outermost: what it sees doesn't depend on the battle blocking anyone.
+    DraftHook.around('PokeBattle_Battle', :pbStartBattle, :watch) do |game, *args|
+      vs, online, fight = DraftWatch.guard do
+        foe = DraftGame.opponent_of(self)
+        live = DraftGame.online_battle?(self)
+        DraftWatch.battle(foe, live)
+        [foe, live, live || !DraftGame.trainer_battle?(self) ? nil : DraftWatch.fight(foe)]
+      end
+      result = game.call(*args)
       DraftWatch.fought(fight, instance_variable_get(:@decision) || result) if fight
       DraftWatch.switched(vs, online)
       result

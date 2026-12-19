@@ -14,6 +14,8 @@ an independent check (club) before delivery, decide or ask. Merge your own PR on
 club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook URL.
 
 ## Layout (one owner per concept)
+- `core/hook.rb`, `DraftHook`: the one way a hook goes on a game's method (`around`): by alias, reset-safe, prepended
+  only where another mod already prepended that method. A class or method missing when the connector loads is skipped; `install` (for the tests) puts on hooks whose stand-ins appeared later.
 - `core/http.rb`, `DraftHTTP`: the only network code. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
@@ -60,10 +62,12 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
    key and the game's form; the bot maps them and writes the roster in those numbers.
 5. Use the base game's method names; check them against its scripts (Rejuvenation: `Scripts/`; Reborn: `Scripts/`, and
    `patch/Mods/` where the AllGen mod replaces whole files such as `Battle.rb`; Tectonic: the
-   plugins packed in `Data/PluginScripts.rxdata`). Hooks are `prepend` + `super`.
+   plugins packed in `Data/PluginScripts.rxdata`). Every hook goes on through `DraftHook.around` (core/hook.rb), never
+   a bare `prepend` or `alias`: the games' mods wrap by alias, an alias taken over a prepend recurses forever, and an
+   F12 reset runs every script again in the same Ruby (mkxp-z), so a hook must survive being loaded twice.
 6. The built script loads after the base mods in Rejuvenation and Reborn (`patch/Mods/zzzz_`, after the Aura pack
-   and AllGen's own files). A customised AllGen can add files that sort later (`zzzzz_...`); the hooks are prepends,
-   so they still run first, but check such files never replace a method the connector hooks.
+   and AllGen's own files). A customised AllGen can add files that sort later (`zzzzz_...`); a later alias wraps the
+   connector's hook, but check such files never replace a method the connector hooks outright.
 
 ## Commands
 Session start: `git config core.hooksPath .githooks` (the pre-push hook runs the check). The check is

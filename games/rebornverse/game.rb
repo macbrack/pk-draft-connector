@@ -77,16 +77,8 @@ end
 # The player saving claims a waiting link for the playthrough they saved (DraftTracker.saved). Every save goes
 # through the base game's top-level pbSave (Save.rb: the save screen, the quick save, the emergency save), which
 # answers whether it saved.
-module DraftGame
-  module SaveHook
-    private
-
-    def pbSave(*args)
-      saved = super
-      DraftTracker.saved if saved
-      saved
-    end
-  end
+DraftHook.around('Object', :pbSave, :tracker) do |game, *args|
+  saved = game.call(*args)
+  DraftTracker.saved if saved
+  saved
 end
-
-Object.prepend(DraftGame::SaveHook)

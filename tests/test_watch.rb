@@ -23,6 +23,7 @@ class PokeBattle_Pokemon
   end
   def isEgg?; @eggsteps > 0; end
 end
+DraftHook.install
 Mon = PokeBattle_Pokemon
 Box = Struct.new(:pokemon)
 Trainer = Struct.new(:name, :id, :party, :money, :badges) { def numbadges; 0; end }
@@ -46,6 +47,7 @@ class CommandList
   def initialize(keys) @keys = keys end
   def getCommand(index) @keys[index] end
 end
+DraftHook.install
 # Its Set Money and Add Item commands (Debug.rb's setmoney, additem) change the money and the bag.
 def pbDebugMenu(pick = 1)
   cmd = CommandList.new(%w[warp addpokemon setmoney additem]).getCommand(pick)
@@ -53,12 +55,14 @@ def pbDebugMenu(pick = 1)
   $Trainer.money = 999_999 if cmd == 'setmoney'
   $bag_counts[:RARECANDY] = 99 if cmd == 'additem'
 end
+DraftHook.install
 # Reborn's EV/IV screen (AllGen's patch/Mods/Debug.rb) sets one value in place: pkmn.ev[stat] = n.
 def pbPokemonDebug(origin, pkmn, pkmnid = nil, selected = nil, heldpoke = nil)
   return pkmn.ev[1] = 252 if $ev_edit
   pkmn.iv = [31] * 6
   $Trainer.party << Marshal.load(Marshal.dump(pkmn)) if $duplicate   # the debug screen's Duplicate
 end
+DraftHook.install
 # Scripts/Save.rb and Load.rb.
 $saves = []
 def saveNew
@@ -66,7 +70,9 @@ def saveNew
   $saves << Marshal.dump([$Trainer, $PokemonStorage, $PokemonGlobal, $game_system.save_count])
   true
 end
+DraftHook.install
 def checkConversions; end
+DraftHook.install
 def load_save(data)
   $Trainer, $PokemonStorage, $PokemonGlobal, $game_system.save_count = Marshal.load(data)
   checkConversions
@@ -75,6 +81,7 @@ end
 def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, online = false, newLevel = nil, trainerID = nil)
   $Trainer.party[pokemonIndex] = Mon.new(newpoke, newLevel || 10)
 end
+DraftHook.install
 # Battle.rb.
 class PokeBattle_Battle
   def initialize(opponent, party2, online = false, outcome = 1)
@@ -90,6 +97,7 @@ class PokeBattle_Battle
   # switch on the player's turn isn't lax.
   def pbSwitchPlayer(index, lax, cancancel) $pick end
 end
+DraftHook.install
 Foe = Struct.new(:name, :title) { def fullname; "#{title || 'Gym Leader'} #{name}"; end }
 
 # The tracker's post-now (core/tracker.rb), counted: the debug menu and screen ask for one as they close.

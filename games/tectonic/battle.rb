@@ -57,47 +57,39 @@ module DraftRoster
       !marked.empty? && $Trainer.party.compact.none? { |p| p.able? }
     end
   end
-
-  # Pokemon: able? is false while the battle has it marked.
-  module PokemonHook
-    attr_accessor :draft_blocked
-
-    def able?(*args)
-      return false if @draft_blocked
-      super
-    end
-  end
-
-  module BattleHook
-    def pbStartBattle
-      marked = DraftRoster.linked?(self) ? [] : DraftRoster.block(@party1)
-      if DraftRoster.nobody_left?(marked)
-        pbMessage(DraftRoster.nobody_message)
-        return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
-      end
-      super
-    ensure
-      DraftRoster.unblock(marked) if marked
-      DraftUpdate.battled
-    end
-
-    # Says why, where the game would otherwise say "...has no energy left to battle!".
-    def pbCanSwitchLax?(idxBattler, idxParty, partyScene = nil)
-      party = idxParty >= 0 ? pbParty(idxBattler) : nil
-      pkmn = party && party[idxParty]
-      if pkmn && pkmn.draft_blocked
-        partyScene.pbDisplay(_INTL("{1} isn't responding!", pkmn.name)) if partyScene
-        return false
-      end
-      super
-    end
-  end
 end
 
 class Pokemon
-  prepend DraftRoster::PokemonHook
+  attr_accessor :draft_blocked   # set only during a battle (DraftRoster.block)
 end
 
-class PokeBattle_Battle
-  prepend DraftRoster::BattleHook
+# Pokemon: able? is false while the battle has it marked.
+DraftHook.around('Pokemon', :able?, :roster) do |game, *args|
+  return false if @draft_blocked
+  game.call(*args)
+end
+
+DraftHook.around('PokeBattle_Battle', :pbStartBattle, :roster) do |game|
+  begin
+    marked = DraftRoster.linked?(self) ? [] : DraftRoster.block(@party1)
+    if DraftRoster.nobody_left?(marked)
+      pbMessage(DraftRoster.nobody_message)
+      return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
+    end
+    game.call
+  ensure
+    DraftRoster.unblock(marked) if marked
+    DraftUpdate.battled
+  end
+end
+
+# Says why, where the game would otherwise say "...has no energy left to battle!".
+DraftHook.around('PokeBattle_Battle', :pbCanSwitchLax?, :roster) do |game, idxBattler, idxParty, partyScene = nil|
+  party = idxParty >= 0 ? pbParty(idxBattler) : nil
+  pkmn = party && party[idxParty]
+  if pkmn && pkmn.draft_blocked
+    partyScene.pbDisplay(_INTL("{1} isn't responding!", pkmn.name)) if partyScene
+    return false
+  end
+  game.call(idxBattler, idxParty, partyScene)
 end

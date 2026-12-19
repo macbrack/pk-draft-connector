@@ -33,6 +33,7 @@ class Pokemon
   def egg?; @egg; end
   def able?(ignore_pacifist = false, params = []) !egg? && @hp > 0 end
 end
+DraftHook.install
 
 Box = Struct.new(:pokemon, :donation) { def isDonationBox?; donation; end }
 rat, arat, pika, egg = Pokemon.new(:RATTATA), Pokemon.new(:ARATTATA, form: 0), Pokemon.new(:PIKACHU), Pokemon.new(:RATTATA, egg: true)
@@ -75,6 +76,7 @@ class PokeBattle_Battle
   end
   def pbCanSwitchLax?(_b, _i, _scene = nil) :base end
 end
+DraftHook.install
 
 R.bits = roster([21, 23])   # Rattata's family: both of the game's species
 battle = PokeBattle_Battle.new($Trainer.party + [Pokemon.new(:PIKACHU)])   # a partner's Pikachu too
@@ -122,6 +124,7 @@ check("a challenge fought with the player's own party (the Battle Monument) stil
 $PokemonGlobal.challenge = nil
 
 class PokeBattle_CableClub < PokeBattle_Battle; end
+DraftHook.install
 R.bits = roster([21])
 check("a Cable Club link battle blocks nothing (both games must play it the same)",
       PokeBattle_CableClub.new(real).tap(&:pbStartBattle).seen == [true, true, true, false])
@@ -151,6 +154,7 @@ class PokemonBoxIcon
   end
   def pic; @_iconbitmap; end
 end
+DraftHook.install
 $shared = []
 class IconPic
   alias_method :plain_init, :initialize
@@ -174,6 +178,7 @@ class PokemonSummary_Scene
   def initialize(pokemon) @pokemon, @sprites = pokemon, { 'overlay' => Struct.new(:bitmap).new(:page) } end
   def drawPage(_page) $drawn << :base end
 end
+DraftHook.install
 $drawn.clear
 PokemonSummary_Scene.new(rat).drawPage(1)
 check("the summary draws the badge under the shiny star", $drawn == [:base, [:page, DraftMarks::BADGE, 4, 158]])
@@ -203,6 +208,7 @@ class PokemonDataBox
   def initialize(battler) @battler, @spriteBaseX, @bitmap = battler, 16, :box end
   def refresh; $drawn << :base; end
 end
+DraftHook.install
 box = ->(battler) { $drawn.clear; PokemonDataBox.new(battler).refresh; $drawn.dup }
 wild = Battle.new(false, false)
 check("a wild drafted foe gets the badge right after its level's digits",
@@ -234,6 +240,7 @@ end
 class PokemonOption_Scene_UserInterface
   def pbAddOnOptions(options) options.concat([:screen_size]) end
 end
+DraftHook.install
 opts = PokemonOption_Scene_UserInterface.new.pbAddOnOptions([])
 draft = opts.last
 check("Options > User Interface has Draft Checks after the game's own", opts.first == :screen_size &&
@@ -256,6 +263,7 @@ check("without a draft in force the option isn't there",
 module Game
   def self.save(save_file = 'Game.rxdata', safe: false) $save_works end
 end
+DraftHook.install
 check_save_claims("A Tectonic save") { |works| $save_works = works; Game.save(safe: true) }
 
 # Beating the Champion: Tectonic keeps Essentials' Hall of Fame count.

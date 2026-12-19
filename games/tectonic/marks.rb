@@ -55,72 +55,48 @@ module DraftMarks
       pbDrawImagePositions(bitmap, spots)
     end
   end
-
-  module BoxIconHook
-    # The icon's picture is the game's cached one: a marked icon draws on its own copy instead (IconSprite disposes
-    # it with the icon, as it would the cached one). Setting a sprite's bitmap resets the part it shows to the whole
-    # picture, so the frame the game picked is put back.
-    def refresh
-      super
-      pic = @_iconbitmap && DraftMarks.mark_for(@pokemon)
-      return unless pic
-      shared = @_iconbitmap
-      @_iconbitmap = shared.copy
-      shared.dispose
-      frame = Rect.new(src_rect.x, src_rect.y, src_rect.width, src_rect.height)
-      self.bitmap = @_iconbitmap.bitmap
-      self.src_rect = frame
-      DraftMarks.stamp_icon(bitmap, pic)
-    end
-  end
-
-  module SummaryHook
-    def drawPage(page)
-      super
-      pic = DraftMarks.mark_for(@pokemon)
-      pbDrawImagePositions(@sprites['overlay'].bitmap, [[pic, *SUMMARY_BADGE, 0, 0, -1, -1]]) if pic
-    end
-  end
-
-  # Runs on every refresh of a databox: a few method calls and a bit lookup, and never raises.
-  module DataBoxHook
-    def refresh
-      super
-      return if @battler.nil? || @battler.pokemon.nil?
-      pic = DraftMarks.battle_mark_for(@battler)
-      return unless pic
-      x = @spriteBaseX + LEVEL_X + 16 * @battler.level.to_s.length + 2
-      pbDrawImagePositions(bitmap, [[pic, x, BATTLE_BADGE_Y, 0, 0, -1, -1]])
-    end
-  end
-
-  module OptionsHook
-    def pbAddOnOptions(options)
-      options = super
-      return options unless $PokemonGlobal && DraftRoster.in_force?
-      options << EnumOption.new(
-        _INTL('Draft Checks'),
-        _INTL(DraftMarks::OPTION_HELP),
-        [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
-        proc { DraftMarks::STYLES.index(DraftMarks.style) },
-        proc { |value| DraftMarks.style = DraftMarks::STYLES[value] }
-      )
-    end
-  end
 end
 
-class PokemonBoxIcon
-  prepend DraftMarks::BoxIconHook
+# The icon's picture is the game's cached one: a marked icon draws on its own copy instead (IconSprite disposes it
+# with the icon, as it would the cached one). Setting a sprite's bitmap resets the part it shows to the whole picture,
+# so the frame the game picked is put back.
+DraftHook.around('PokemonBoxIcon', :refresh, :marks) do |game|
+  game.call
+  pic = @_iconbitmap && DraftMarks.mark_for(@pokemon)
+  return unless pic
+  shared = @_iconbitmap
+  @_iconbitmap = shared.copy
+  shared.dispose
+  frame = Rect.new(src_rect.x, src_rect.y, src_rect.width, src_rect.height)
+  self.bitmap = @_iconbitmap.bitmap
+  self.src_rect = frame
+  DraftMarks.stamp_icon(bitmap, pic)
 end
 
-class PokemonSummary_Scene
-  prepend DraftMarks::SummaryHook
+DraftHook.around('PokemonSummary_Scene', :drawPage, :marks) do |game, page|
+  game.call(page)
+  pic = DraftMarks.mark_for(@pokemon)
+  pbDrawImagePositions(@sprites['overlay'].bitmap, [[pic, *DraftMarks::SUMMARY_BADGE, 0, 0, -1, -1]]) if pic
 end
 
-class PokemonDataBox
-  prepend DraftMarks::DataBoxHook
+# Runs on every refresh of a databox: a few method calls and a bit lookup, and never raises.
+DraftHook.around('PokemonDataBox', :refresh, :marks) do |game|
+  game.call
+  return if @battler.nil? || @battler.pokemon.nil?
+  pic = DraftMarks.battle_mark_for(@battler)
+  return unless pic
+  x = @spriteBaseX + DraftMarks::LEVEL_X + 16 * @battler.level.to_s.length + 2
+  pbDrawImagePositions(bitmap, [[pic, x, DraftMarks::BATTLE_BADGE_Y, 0, 0, -1, -1]])
 end
 
-class PokemonOption_Scene_UserInterface
-  prepend DraftMarks::OptionsHook
+DraftHook.around('PokemonOption_Scene_UserInterface', :pbAddOnOptions, :marks) do |game, options|
+  options = game.call(options)
+  return options unless $PokemonGlobal && DraftRoster.in_force?
+  options << EnumOption.new(
+    _INTL('Draft Checks'),
+    _INTL(DraftMarks::OPTION_HELP),
+    [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
+    proc { DraftMarks::STYLES.index(DraftMarks.style) },
+    proc { |value| DraftMarks.style = DraftMarks::STYLES[value] }
+  )
 end
