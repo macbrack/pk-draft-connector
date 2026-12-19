@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.16.0 - 2026-12-19
+- Rejuvenation and Reborn: update the connector from the title screen. When the draft bot has a newer one, choose
+  "Update Draft Connector" (just above New Game); the game downloads it, checks it's a real release, installs it and
+  closes, and starts on the new version next time. This version is installed by hand once; every update after it
+  comes from the title screen.
+- The reminder to update now says where: the title screen while it offers the update, else `/connector` in Discord.
+- Rejuvenation and Reborn: picks and trades reach the game faster. It checks the draft every minute instead of every five, and at once when you open the party or PC.
+- Switching between saves that have draft links no longer carries over when the last roster was confirmed with Discord, so fair play judges each save on its own.
+
 ## 1.15.1 - 2026-12-19
 - Links made before the update keep working: the game signs its link claims itself, so nobody has to save or link again.
 
