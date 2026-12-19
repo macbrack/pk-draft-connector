@@ -98,7 +98,7 @@ elsif ARGV[0] == 'tectonic'
 
   link = { 'trainer' => 'Aby', 'code' => 'x' }
   look = -> { W.look(link, DraftGame.held) }
-  take = -> { out = W.ledger['events'].dup; W.acked(out.length, [], W.ledger); look.(); out }
+  take = -> { out = W.ledger['events'].dup; W.acked(out.length, [], W.ledger); look.(); out.reject { |e| e['k'] == 'fight' } }
   Named = Struct.new(:name)
   $Trainer.party[0].ev = { HP: 1, ATTACK: 2, DEFENSE: 3, SPECIAL_ATTACK: 4, SPECIAL_DEFENSE: 5, SPEED: 6 }
   $Trainer.party[0].define_singleton_method(:items) { %i[ORANBERRY LEFTOVERS] }

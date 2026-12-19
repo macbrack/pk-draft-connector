@@ -106,9 +106,18 @@ DraftTracker.define_singleton_method(:now) { $posts_now += 1 }
 
 LINK = { 'trainer' => 'Aby', 'code' => 'c0de' }
 look = -> { W.look(LINK, DraftGame.held) }
-events = -> { W.ledger['events'] }
+# every trainer battle is a 'fight' (checked on its own below); the rest of these checks read the other events
+fight = ->(e) { e['k'] == 'fight' }
+events = -> { W.ledger['events'].reject(&fight) }
 kinds = -> { events.().map { |e| e['k'] } }
-take = -> { out = events.().dup; W.acked(out.length, [], W.ledger); look.(); out }
+taken = []   # the fights the last take accepted
+take = lambda do
+  out = W.ledger['events'].dup
+  W.acked(out.length, [], W.ledger)
+  look.()
+  taken.replace(out.select(&fight))
+  out.reject(&fight)
+end
 
 # ---- the first look ----
 $Trainer.party[0].iv = [1, 2, 3, 4, 5, 6]   # HP, Atk, Def, SpA, SpD, Spe, as calcStats reads them
@@ -305,9 +314,14 @@ $Trainer.party[0].moves = %i[TACKLE VINEWHIP]
 egg = Mon.new(:MEW, 1).tap { |m| m.eggsteps = 100 }
 $Trainer.party << egg
 look.(); take.()
+W.urgent?   # what came before is done with
 PokeBattle_Battle.new([Foe.new('Florinia')], []).pbStartBattle
 look.()
 check("a trainer battle won is nothing by itself", events.().empty?, events.().inspect)
+f = W.ledger['events'].select(&fight)
+check("but every trainer battle is a fight, with where, the difficulty it was fought on and how it went",
+      f.length == 1 && f[0]['vs'] == 'Gym Leader Florinia' && f[0]['difficulty'] == 'AnyGo (Shift)' &&
+      f[0]['result'] == 'won' && f[0]['b'] == 2 && !W.urgent?, f.inspect)
 $Trainer.badges[2] = true   # the leader's event hands over the badge after the battle
 look.()
 e = take.()
@@ -326,6 +340,8 @@ PokeBattle_Battle.new([Foe.new('Corey')], [], false, 2).pbStartBattle
 $Trainer.badges[3] = true
 look.()
 check("a battle lost earns nothing, even with a badge after", events.().empty?, events.().inspect)
+check("and is a fight lost", W.ledger['events'].select(&fight).map { |e| e['result'] } == ['lost'],
+      W.ledger['events'].inspect)
 PokeBattle_Battle.new([Foe.new('Shelly')], []).pbStartBattle
 $t += W::BADGE_AFTER + 1
 $Trainer.badges[4] = true
