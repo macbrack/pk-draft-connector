@@ -22,6 +22,19 @@ check("an empty roster (no picks yet) blocks nothing", (R.bits = R.parse(roster_
 R.bits = nil
 check("no roster blocks nothing", R.drafted?(25) && R.drafted?(999))
 
+# What the fair play watch reports of the roster in use: a digest of the bitset, and how long Discord hasn't confirmed it.
+check("no roster, nothing to report", R.report.nil?)
+R.bits = R.parse(roster_text(DRAFTED))
+r1 = R.report(R.instance_variable_get(:@launched) + 90)
+check("a roster is reported by digest, unconfirmed since launch until Discord is read",
+      r1['digest'] == R.digest(R.bits) && r1['digest'].match?(/\A\h{8}\z/) && r1['since'] == 90, r1.inspect)
+check("another roster has another digest", R.digest(R.parse(roster_text(DRAFTED + [30]))) != r1['digest'])
+check("the digest is FNV-1a of the bitset's bytes (the bot computes the same)", R.digest("abc".b) == '1A47E90B'.downcase)
+R.instance_variable_set(:@read_at, 5000)
+check("and since the last read once there is one", R.report(5030)['since'] == 30)
+R.instance_variable_set(:@read_at, nil)
+R.bits = nil
+
 # The base game's Pokemon with the engine's battle-only flag (Scripts/Rejuv/Battle/Battler.rb: attr_accessor :unusable).
 Mon = Struct.new(:dexnum, :hp, :egg) do
   attr_accessor :unusable
@@ -195,7 +208,7 @@ Dir.mktmpdir do |dir|
     look.(1000)
     check("reads the roster message through the webhook",
            fetched == ['https://discord.com/api/webhooks/1/x/messages/555'] && R.drafted?(25) && !R.drafted?(19))
-    check("and keeps it on disk", File.read(R::CACHE_FILE) == "555\n#{roster_text(DRAFTED)}\n")
+    check("and keeps it on disk", File.read(R::CACHE_FILE) == "555\n#{roster_text(DRAFTED)}\n#{R.sign(link, '555', roster_text(DRAFTED))}\n")
     look.(1100)
     check("not read again within #{R::READ_EVERY} s", fetched.length == 1)
 
@@ -222,6 +235,7 @@ end
 # The overworld drives it, and a fault switches it off instead of stopping the game.
 looks = 0
 R.singleton_class.send(:define_method, :look) { |*a| looks += 1 }
+R.instance_variable_set(:@looked, true)   # the first frame of a launch looks at once: that's checked below
 class Scene_Map; def update; @ran = (@ran || 0) + 1; end; attr_reader :ran; end
 DraftHook.install
 scene = Scene_Map.new
@@ -231,17 +245,34 @@ R.singleton_class.send(:define_method, :look) { |*a| looks += 1; raise NoMethodE
 (R::CHECK_EVERY * 2).times { scene.update }
 check("a fault switches it off", R.off && looks == 3)
 
+# The first frame of a launch looks at once, so a loaded save has its marks from the start.
+R.off = false
+R.instance_variable_set(:@looked, false); R.instance_variable_set(:@frames, 0)
+looks = 0
+scene.update
+check("the first frame of a launch looks at once", looks == 1)
+scene.update
+check("and then every #{R::CHECK_EVERY} frames", looks == 1)
+
 
 # A damaged byte in the cache (a crash mid-write, a sync tool, an editor's encoding) used to raise on every read, so
 # the roster never loaded from it and every read from Discord failed to be kept: no blocking at all that session.
 Dir.mktmpdir do |dir|
   Dir.chdir(dir) do
-    File.binwrite(R::CACHE_FILE, "555\n#{R::PREFIX}#{[[1 << 3].pack('C*')].pack('m0')}\n\xFF\xFE\n".b)
-    check("a damaged cache still gives the rosters it holds", R.load_cache('555') == [8].pack('C*'))
-    R.save_cache('556', "#{R::PREFIX}AA==")
-    check("and is written whole again", R.cached.keys == %w[555 556] &&
+    sl = { 'webhook' => 'https://discord.com/api/webhooks/1/x' }
+    good = "#{R::PREFIX}#{[[1 << 3].pack('C*')].pack('m0')}"
+    File.binwrite(R::CACHE_FILE, "555\n#{good}\n#{R.sign(sl, '555', good)}\n\xFF\xFE\n".b)
+    check("a damaged cache still gives the rosters it holds", R.load_cache('555', sl) == [8].pack('C*'))
+    check("a roster edited by hand is ignored, and read again from Discord",
+          (File.binwrite(R::CACHE_FILE, File.binread(R::CACHE_FILE).sub('CA==', 'f/8=')) && R.load_cache('555', sl).nil?))
+    check("so is one signed with another link's secret",
+          (File.binwrite(R::CACHE_FILE, "555\n#{good}\n#{R.sign(sl, '555', good)}\n") &&
+           R.load_cache('555', sl) == [8].pack('C*') && R.load_cache('555', { 'webhook' => 'https://discord.com/api/webhooks/2/y' }).nil?))
+    check("and a cache from before signing", (File.binwrite(R::CACHE_FILE, "555\n#{good}\n") && R.load_cache('555', sl).nil?))
+    R.save_cache('556', "#{R::PREFIX}AA==", sl)
+    check("and is written whole again", R.cached.keys == %w[556] &&
           File.read(R::CACHE_FILE, encoding: 'utf-8').valid_encoding?)
-    File.binwrite(DraftUpdate::CACHE_FILE, "\xFF\n555 1.12.0 5000\n".b)
-    check("the draft's required version is read past a damaged byte too", DraftUpdate.cached == { '555' => ['1.12.0', 5000] })
+    File.binwrite(DraftUpdate::CACHE_FILE, "\xFF\n555 1.12.0 5000 #{DraftUpdate.sign(sl, '555', '1.12.0', '5000')}\n".b)
+    check("the draft's required version is read past a damaged byte too", DraftUpdate.cached(sl) == { '555' => ['1.12.0', 5000] })
   end
 end

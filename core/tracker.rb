@@ -8,13 +8,20 @@
 # shared by every save of that run), noted in `draft_claims.txt`. Saving, not loading, so a player with many saves
 # can look through them without one taking the link. Until then, and in any other playthrough, nothing is sent.
 # Several link files can sit side by side (two players, or one in two drafts), each claimed by its own save. A new
-# /gamelink has a new code, so it waits for a save again. Each game's adapter calls `saved` after a save succeeds.
+# /gamelink has a new code, so it waits for a save again; a save that already has a link moves to a newer one from
+# another draft (relinked into a new draft), never to another trainer's in its own. Each game's adapter calls `saved`
+# after a save succeeds.
+#
+# A link nobody has claimed yet is announced in game, once per launch, so the player knows to save (`tell_unclaimed`).
 #
 # Each post also carries the fair play watch's report (core/watch.rb, `watch`), which is trimmed once the post is
 # accepted.
 #
 # What the game holds comes from its adapter (DraftGame, one per game): the party and boxes, the badges and the
 # trainer card as the game draws it, for the bot's Trainer info and its badge level cap.
+#
+# The first look of a launch (and of a newly claimed link) posts at once too, so the bot knows the player is
+# playing without waiting for anything to hold still.
 #
 # On the overworld (Scene_Map#update) it looks every couple of seconds. Once a change has held still for one more
 # look, it posts the whole lot on a background thread, so the game never waits on the network. Some posts can't wait
@@ -41,6 +48,7 @@ module DraftTracker
   @link_stamp = nil          # what `link` was last worked out from (cleared with it: an F12 reset loads this again)
   @session_claims ||= {}     # claims taken this session, kept for when draft_claims.txt can't be written (and over
                              # an F12 reset, which loads this file again but is the same session)
+  @told_unclaimed ||= {}     # link codes the player was told are waiting for a save (kept over an F12 reset)
   @urgent = false            # post at the first chance, without waiting for things to hold still (DraftTracker.now)
 
   class << self
@@ -53,6 +61,7 @@ module DraftTracker
       return if @frames < CHECK_EVERY && !(@urgent && !busy?)
       @frames = 0
       look
+      tell_unclaimed
     rescue StandardError => e
       # a tracker fault must never stop the game: switch off for this session (so it never raises twice)
       @off = true
@@ -72,7 +81,7 @@ module DraftTracker
       mons = collect
       return if mons.nil?
       DraftWatch.look(link, DraftGame.held)
-      urgent = DraftWatch.urgent? || urgent
+      urgent = DraftWatch.urgent? || urgent || (@sent.nil? && @pending.nil?)   # a launch's first look: the bot hears at once
       fp = [mons, DraftWatch.fingerprint].hash
       return if fp == @sent
       if fp != @pending && !urgent   # changed since the last look: wait for it to hold still
@@ -92,6 +101,20 @@ module DraftTracker
     rescue StandardError => e
       @off = true
       echoln("Draft tracker switched off: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+    end
+
+    # A link file is in the folder but no save has claimed it, and this playthrough has no link: nothing syncs until
+    # the player saves, so say so once per launch (per link) on a quiet overworld. A player who relinks and plays on
+    # without saving would otherwise never know why the bot sees nothing.
+    def tell_unclaimed
+      return unless DraftGame.ready? && DraftUpdate.quiet?
+      id = DraftGame.player_id
+      return if id.nil? || link
+      claims = @session_claims.merge(read_claims(links))
+      codes = links.map { |l| l['code'] }.reject { |c| claims.key?(c) || @told_unclaimed[c] }
+      return if codes.empty?
+      codes.each { |c| @told_unclaimed[c] = true }
+      DraftUpdate.say(_INTL('Draft link found. Save the game once to link this playthrough to the draft bot.'))
     end
 
     def busy?
@@ -118,6 +141,7 @@ module DraftTracker
       id = DraftGame.player_id
       claim(id, links, true) unless id.nil?
       @link_stamp = nil
+      DraftRoster.look   # the new link's roster is read now, so the marks are there as the save ends
       now
     rescue StandardError
       nil
@@ -133,18 +157,23 @@ module DraftTracker
       links.group_by { |l| [l['trainer'], l['draft'] || 'live'] }.values.map { |same| same.max_by { |l| l['mtime'] } }
     end
 
-    # This playthrough's link: the one it claimed, else, right after a save (`take`), the newest link file no save
-    # has claimed (claimed now). Claims of links whose files are gone are dropped.
+    # This playthrough's link: the newest it claimed. Right after a save (`take`) it claims the newest link file no
+    # save has claimed, if it holds none, or if that file is newer and from another draft (the player relinked into
+    # a new draft); never another trainer's in its own draft, which is someone else's on a shared PC. A link it
+    # moved from stays claimed, so no other save picks it up. Claims of links whose files are gone are dropped.
     def claim(id, links, take = false)
-      claims = @session_claims.merge(read_claims).select { |code, _| links.any? { |l| l['code'] == code } }
-      mine = links.find { |l| claims[l['code']] == id }
-      return mine if mine || !take
-      mine = links.reject { |l| claims.key?(l['code']) }.max_by { |l| l['mtime'] }
-      return nil if mine.nil?
-      claims[mine['code']] = id
-      @session_claims[mine['code']] = id
-      write_claims(claims)
-      mine
+      claims = @session_claims.merge(read_claims(links)).select { |code, _| links.any? { |l| l['code'] == code } }
+      mine = links.select { |l| claims[l['code']] == id }.max_by { |l| l['mtime'].to_f }
+      return mine unless take
+      draft = ->(l) { l['draft'] || 'live' }
+      fresh = links.reject { |l| claims.key?(l['code']) }
+      fresh = fresh.select { |l| l['mtime'].to_f > mine['mtime'].to_f && draft.(l) != draft.(mine) } if mine
+      fresh = fresh.max_by { |l| l['mtime'].to_f }
+      return mine if fresh.nil?
+      claims[fresh['code']] = id
+      @session_claims[fresh['code']] = id
+      write_claims(claims, links)
+      fresh
     end
 
     def read_link(file)
@@ -156,19 +185,36 @@ module DraftTracker
       nil   # removed between the listing and the read, or not text (a broken download): skipped, never a fault
     end
 
-    def read_claims
+    # The claims on disk that hold: a line is "<code> <trainer ID> <signature>", signed with that link's secret
+    # (DraftRoster.sign), so a line edited by hand or one of a link that's gone is ignored (the player's next save
+    # claims again). A file from before signing (every line has two fields) is taken once and written back signed, so
+    # an update never asks anyone to link again.
+    def read_claims(links)
       return {} unless File.exist?(CLAIMS_FILE)
-      File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length == 2 && l[1].match?(/\A\d+\z/) }
-          .to_h { |code, id| [code, id.to_i] }
+      lines = File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length >= 2 && l[1].match?(/\A\d+\z/) }
+      legacy = !lines.empty? && lines.all? { |l| l.length == 2 }
+      claims = lines.select { |code, id, sig| (link = links.find { |l| l['code'] == code }) &&
+                                              (legacy || sig == claim_sig(link, code, id)) }
+                    .to_h { |code, id, _| [code, id.to_i] }
+      write_claims(claims, links) if legacy
+      claims
     rescue StandardError
       {}   # unreadable: claims start again, and the next save claims afresh
     end
 
-    def write_claims(claims)
-      File.write("#{CLAIMS_FILE}.tmp", claims.map { |code, id| "#{code} #{id}\n" }.join)
+    def write_claims(claims, links)
+      lines = claims.filter_map do |code, id|
+        link = links.find { |l| l['code'] == code }
+        "#{code} #{id} #{claim_sig(link, code, id)}\n" if link
+      end
+      File.write("#{CLAIMS_FILE}.tmp", lines.join)
       File.rename("#{CLAIMS_FILE}.tmp", CLAIMS_FILE)
     rescue SystemCallError
       nil   # a read-only folder: the claim holds for this session
+    end
+
+    def claim_sig(link, code, id)
+      DraftRoster.sign(link, "claim:#{code}", id.to_s)
     end
 
     def mtime(file)

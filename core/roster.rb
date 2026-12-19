@@ -22,6 +22,9 @@ module DraftRoster
   CACHE_KEEP = 8             # rosters kept on disk (one per link in use)
 
   @frames = 0
+  @looked = false            # whether the first frame of a launch has looked yet
+  @read_at = nil             # when the roster was last read from Discord (not from the cache)
+  @launched = Time.now.to_i
   @bits = nil                # the roster's bitset (a binary String), nil while there's none
   @roster_id = nil           # the roster message the bitset came from
   @next_read = 0
@@ -30,11 +33,13 @@ module DraftRoster
   class << self
     attr_accessor :bits, :roster_id, :next_read, :thread, :off
 
-    # Called once per map frame: only counts, unless it's time to look.
+    # Called once per map frame: only counts, unless it's time to look. The first frame of a launch looks at once, so
+    # a save loaded with a link has its marks from the start (the cached roster) rather than a few seconds in.
     def tick
       return if @off
       @frames += 1
-      return if @frames < CHECK_EVERY
+      return if @frames < CHECK_EVERY && @looked
+      @looked = true
       @frames = 0
       look
     rescue StandardError => e
@@ -47,8 +52,8 @@ module DraftRoster
       id = link && link['roster'].to_s =~ /\A\d+\z/ ? link['roster'] : nil
       if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
         @roster_id = id
-        @bits = id ? load_cache(id) : nil
-        DraftUpdate.load(id)
+        @bits = id ? load_cache(id, link) : nil
+        DraftUpdate.load(id, link)
         @next_read = 0
       end
       return if id.nil? || busy? || now < @next_read
@@ -60,8 +65,9 @@ module DraftRoster
         bits = parse(text)
         if bits && @roster_id == id
           @bits = bits
-          save_cache(id, text)
-          DraftUpdate.read(id, body)   # the draft's required connector, beside the roster (core/update.rb)
+          @read_at = Time.now.to_i
+          save_cache(id, text, link)
+          DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
           DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
           @next_read = now + READ_EVERY
         end
@@ -70,6 +76,21 @@ module DraftRoster
 
     def busy?
       !@thread.nil? && @thread.alive?
+    end
+
+    # What the fair play watch reports of the roster in use (spec section 8, `roster`): a digest of its bitset (FNV-1a,
+    # which every engine has) and how long it has gone unconfirmed by Discord (since the last read, or since launch
+    # while there's none), so the bot can tell a roster that differs from the draft's because it's old from one
+    # edited on disk. nil with no roster.
+    def report(now = Time.now.to_i)
+      return nil if @bits.nil?
+      { 'digest' => digest(@bits), 'since' => [now - (@read_at || @launched), 0].max }
+    end
+
+    def digest(bits)
+      hash = 0x811c9dc5
+      bits.each_byte { |b| hash = ((hash ^ b) * 0x01000193) & 0xffffffff }
+      format('%08x', hash)
     end
 
     # Whether the roster lets this species battle. True when there's no roster or it's empty: nothing is blocked.
@@ -122,27 +143,38 @@ module DraftRoster
       m && m[1].gsub(/\\(.)/, '\1')
     end
 
-    # The cache: an "<roster message id>" line, then its content, for the CACHE_KEEP rosters read last (one per link
-    # file in use: several saves can each have their own). It's only a copy of what Discord holds, so a damaged or
-    # edited file (a byte that isn't UTF-8) never stops the roster: what can't be read is read again from Discord.
+    # The cache: an "<roster message id>" line, its content, then its signature, for the CACHE_KEEP rosters read last
+    # (one per link file in use: several saves can each have their own). It's only a copy of what Discord holds, so a
+    # damaged or edited file (a byte that isn't UTF-8) never stops the roster: what can't be read is read again from
+    # Discord. The signature (`sign`) is made with the link's secret, so a roster edited by hand, or a cache from
+    # before signing, is ignored the same way and reads again from Discord.
     def cached
       return {} unless File.exist?(CACHE_FILE)
-      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").each_slice(2)
-          .select { |id, text| id.to_s.match?(/\A\d+\z/) && text }.to_h
+      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").each_slice(3)
+          .select { |id, text, sig| id.to_s.match?(/\A\d+\z/) && text && sig }.to_h { |id, text, sig| [id, [text, sig]] }
     rescue StandardError
       {}
     end
 
-    def load_cache(id)
-      parse(cached[id].to_s.strip)
+    def load_cache(id, link)
+      text, sig = cached[id]
+      sig && sig == sign(link, id, text.to_s.strip) ? parse(text.to_s.strip) : nil
     end
 
-    def save_cache(id, text)
-      rosters = cached.reject { |k, _| k == id }.to_a.last(CACHE_KEEP - 1) << [id, text]
-      File.write("#{CACHE_FILE}.tmp", rosters.map { |k, t| "#{k}\n#{t}\n" }.join)
+    def save_cache(id, text, link)
+      rosters = cached.reject { |k, _| k == id }.to_a.last(CACHE_KEEP - 1) << [id, [text, sign(link, id, text)]]
+      File.write("#{CACHE_FILE}.tmp", rosters.map { |k, (t, sig)| "#{k}\n#{t}\n#{sig}\n" }.join)
       File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
     rescue StandardError
       nil   # a read-only folder: the roster still holds for this session
+    end
+
+    # A keyed 64-bit FNV-1a of the roster message's id and content, keyed with the link's webhook (its secret). Pure
+    # Ruby, so every engine signs the same. It stops a hand edit of the cache, not a player who reads this mod.
+    def sign(link, id, text)
+      hash = 0xcbf29ce484222325
+      "#{link && link['webhook']}\n#{id}\n#{text}".each_byte { |b| hash = ((hash ^ b) * 0x100000001b3) & 0xffffffffffffffff }
+      format('%016x', hash)
     end
   end
 end

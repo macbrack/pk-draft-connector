@@ -33,19 +33,19 @@ module DraftUpdate
 
     # A roster message was read (background thread): its requirement, kept for that message. A new or changed
     # requirement is told at the next safe moment.
-    def read(roster_id, body)
+    def read(roster_id, body, link)
       need = parse(body)
       if need != @need
         @due = true
         @told_locked = false
       end
       @need = need
-      save_cache(roster_id, need)
+      save_cache(roster_id, need, link)
     end
 
     # The link changed (core/roster.rb): the requirement last read for its roster message, or none.
-    def load(roster_id)
-      @need = roster_id ? cached[roster_id] : nil
+    def load(roster_id, link)
+      @need = roster_id ? cached(link)[roster_id] : nil
       @due = true
       @told_locked = false
     end
@@ -128,26 +128,33 @@ module DraftUpdate
       Kernel.respond_to?(:pbMessage) ? Kernel.pbMessage(text) : pbMessage(text)
     end
 
-    # The cache: one "<roster message id> <version> <block at>" line per roster read last.
-    def cached
+    # The cache: one "<roster message id> <version> <block at> <signature>" line per roster read last, signed with the
+    # link's secret (DraftRoster.sign) so a requirement lifted by hand, or a file from before signing, is read again
+    # from Discord.
+    def cached(link)
       return {} unless File.exist?(CACHE_FILE)
       File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").map(&:split)
-          .select { |id, v, at| id.to_s.match?(/\A\d+\z/) && version(v) && at.to_s.match?(/\A\d+\z/) }
-          .map { |id, v, at| [id, [v, at.to_i]] }.to_h
+          .select { |id, v, at, sig| id.to_s.match?(/\A\d+\z/) && version(v) && at.to_s.match?(/\A\d+\z/) &&
+                                     sig == sign(link, id, v, at) }
+          .map { |id, v, at, _| [id, [v, at.to_i]] }.to_h
     rescue StandardError
       {}   # unreadable: read again from Discord (a damaged byte is dropped above)
     end
 
-    def save_cache(roster_id, need)
-      kept = cached
+    def save_cache(roster_id, need, link)
+      kept = cached(link)
       return if kept[roster_id] == need
       kept.delete(roster_id)
       lines = kept.to_a.last(CACHE_KEEP - 1)
       lines << [roster_id, need] if need
-      File.write("#{CACHE_FILE}.tmp", lines.map { |id, (v, at)| "#{id} #{v} #{at}\n" }.join)
+      File.write("#{CACHE_FILE}.tmp", lines.map { |id, (v, at)| "#{id} #{v} #{at} #{sign(link, id, v, at)}\n" }.join)
       File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
     rescue StandardError
       nil   # a read-only folder: the requirement still holds for this session
+    end
+
+    def sign(link, id, v, at)
+      DraftRoster.sign(link, "update:#{id}", "#{v} #{at}")
     end
   end
 end

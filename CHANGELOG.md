@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.15.1 - 2026-12-19
+- Links made before the update keep working: the game signs its link claims itself, so nobody has to save or link again.
+
+## 1.15.0 - 2026-12-19
+- The files the game keeps beside its link files (the roster, the required update and which save claimed a link) are now signed, so a hand-edited copy is ignored. After this update, save the game once so it claims the link again.
+- Fair play: the game now tells the bot which roster it is playing on, so a draft roster file edited by hand can be spotted by the league admins.
+
+## 1.14.2 - 2026-12-19
+- Draft marks show right away: a linked save loaded from the title screen has them from the first moment, and a save that has just linked to the draft reads its roster as it saves, so there is no short wait with no checks or X marks.
+
+## 1.14.1 - 2026-12-19
+- A save that was already linked to one draft now moves to a newer link from another draft (a new test draft, say) the next time you save, instead of staying on the old link and syncing nowhere. Another player's link in the same draft is still never taken.
+
+## 1.14.0 - 2026-12-19
+- The game now tells the draft bot as soon as it launches with your save, instead of a few seconds into play.
+- A new link file nobody has saved through yet is announced in game, once per launch, telling you to save the game to finish linking.
+
 ## 1.13.2 - 2026-12-19
 - Rejuvenation: wild battles no longer crash as they start (since 1.6).
 - Reborn: after an F12 reset, the summary's moves pages and the Options screen no longer crash with "stack level too deep", and Draft Checks stays in Options.
