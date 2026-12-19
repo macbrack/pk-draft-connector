@@ -1,0 +1,82 @@
+# The death tally (core/deaths.rb, hooked on the battle in core/watch.rb): party wipes and battles reset or quit in,
+# kept per playthrough beside the game and sent on the trainer card.
+require_relative 'support/rejuvenation'
+require 'json'
+require 'tmpdir'
+
+Mon = Struct.new(:dexnum, :species, :form, :level, :egg) { def isEgg?; egg; end }
+$Trainer = Struct.new(:name, :numbadges, :party, :id, :badges).new('Aby', 3, [Mon.new(1, :BULBASAUR, 0, 12, false)], 111)
+$PokemonStorage = Struct.new(:boxes).new([])
+$game_switches = {}
+
+class PokeBattle_Battle
+  def initialize(online = false, outcome = 1) @online, @outcome, @opponent = online, outcome, nil end
+  def isOnline?; @online; end
+  def pbStartBattle(canlose = false)
+    yield if block_given?
+    @decision = @outcome
+  end
+end
+DraftHook.install
+
+D = DraftDeaths
+fight = ->(outcome = 1, online = false, &blk) { PokeBattle_Battle.new(online, outcome).pbStartBattle(&blk) }
+file = -> { File.exist?(D::FILE) ? File.read(D::FILE) : nil }
+
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    check("a playthrough starts clean", D.counts == [0, 0])
+    fight.(1)
+    check("a won battle counts nothing and leaves no marker", D.counts == [0, 0] && !File.exist?(D::MARKER))
+    fight.(2)
+    check("a lost battle is a party wipe, written beside the game", D.counts == [1, 0] && file.() == "111 1 0\n", file.().inspect)
+    fight.(2, true)
+    check("a link battle against another player's game counts nothing", D.counts == [1, 0])
+    $game_switches[:NotPlayerCharacter] = true
+    fight.(2)
+    $game_switches[:NotPlayerCharacter] = false
+    check("nor does one fought as another character", D.counts == [1, 0])
+
+    fight.(1) { check("a battle under way leaves a marker with the trainer ID", File.read(D::MARKER) == '111') }
+    D.settle
+    check("settling during a battle counts nothing", D.counts == [1, 0])
+
+    # a reset unwinds through the battle as an exception: the marker stays, and the next look counts it once
+    begin
+      fight.(1) { raise Interrupt, 'reset' }
+    rescue Interrupt
+      nil
+    end
+    check("a reset in a battle leaves its marker", File.exist?(D::MARKER))
+    D.instance_variable_set(:@open, false)   # the reset ran every script again
+    D.settle
+    D.settle
+    check("and the next look counts it once", D.counts == [1, 1] && !File.exist?(D::MARKER) && file.() == "111 1 1\n")
+
+    File.write(D::MARKER, '111')
+    fight.(1)
+    check("a battle left open by a closed game is counted when the next one starts", D.counts == [1, 2])
+
+    D.instance_variable_set(:@kept, {})
+    check("the tally is read back from the file", D.counts == [1, 2])
+    check("another playthrough has its own", D.counts(222) == [0, 0])
+    File.write(D::FILE, "111 1 2\n333 4 5\nnot a line\n")
+    D.instance_variable_set(:@kept, {})
+    fight.(2)
+    check("others' lines are kept, a damaged line is dropped", file.() == "111 2 2\n333 4 5\n", file.().inspect)
+
+    # the card
+    mons = DraftTracker.collect
+    check("the tracker carries the tally", mons[5] == [2, 2], mons.inspect)
+    card = DraftTracker.card(mons)
+    check("and the card sends it", card['wipes'] == 2 && card['resets'] == 2, card.inspect)
+    check("in the post", JSON.parse(DraftTracker.payload({ 'code' => 'c', 'trainer' => 'Aby' }, mons, {}))['card'].values_at('wipes', 'resets') == [2, 2])
+
+    # never into the game: a folder that can't be written keeps the tally for the launch
+    D.instance_variable_set(:@kept, {})
+    File.delete(D::FILE)
+    Dir.mkdir(D::FILE)   # a directory where the file goes: writing fails
+    fight.(2)
+    check("a tally that can't be written is kept for the session", D.counts == [1, 0])
+  end
+end

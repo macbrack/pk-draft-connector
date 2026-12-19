@@ -580,7 +580,9 @@ module DraftWatch
         DraftWatch.battle(foe, live)
         [foe, live, live || !DraftGame.trainer_battle?(self) ? nil : DraftWatch.fight(foe)]
       end
+      deaths = DraftDeaths.begin_battle(online)   # a reset unwinds through here: the marker stays (core/deaths.rb)
       result = game.call(*args)
+      DraftDeaths.end_battle(instance_variable_get(:@decision) || result) if deaths
       DraftWatch.fought(fight, instance_variable_get(:@decision) || result) if fight
       DraftWatch.switched(vs, online)
       result

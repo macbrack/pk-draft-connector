@@ -22,7 +22,7 @@ ROOT = File.expand_path('..', __dir__)
 GAMES = {
   'rejuvenation' => {
     title: 'Pokemon Rejuvenation',
-    sources: %w[core/hook.rb games/rebornverse/game.rb games/rejuvenation/game.rb core/http.rb core/tracker.rb core/roster.rb core/update.rb
+    sources: %w[core/hook.rb games/rebornverse/game.rb games/rejuvenation/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb
                 core/install.rb core/watch.rb games/rejuvenation/battle.rb core/marks.rb games/rebornverse/marks.rb
                 games/rejuvenation/marks.rb games/rebornverse/watch.rb games/rejuvenation/watch.rb
                 games/rebornverse/install.rb],
@@ -34,7 +34,7 @@ GAMES = {
   },
   'reborn' => {
     title: 'Pokemon Reborn',
-    sources: %w[core/hook.rb games/rebornverse/game.rb games/reborn/game.rb core/http.rb core/tracker.rb core/roster.rb core/update.rb
+    sources: %w[core/hook.rb games/rebornverse/game.rb games/reborn/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb
                 core/install.rb core/watch.rb games/reborn/battle.rb core/marks.rb games/rebornverse/marks.rb
                 games/reborn/marks.rb games/rebornverse/watch.rb games/reborn/watch.rb games/rebornverse/install.rb],
     # Reborn loads patch/Mods/*.rb in name order once its own scripts are in (ClientData.rb, startup); zzzz_ sorts
@@ -46,7 +46,7 @@ GAMES = {
   },
   'tectonic' => {
     title: 'Pokemon Tectonic',
-    sources: %w[core/hook.rb games/tectonic/game.rb core/http.rb core/tracker.rb core/roster.rb core/update.rb core/watch.rb
+    sources: %w[core/hook.rb games/tectonic/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb core/watch.rb
                 games/tectonic/battle.rb core/marks.rb games/tectonic/marks.rb games/tectonic/watch.rb],
     # Tectonic's mod system: a folder in Plugins/ with a meta.txt, compiled into Data/PluginScripts.rxdata when the
     # game starts in Debug mode. Requiring Chasm Modding Base loads it after every plugin of the game itself.
