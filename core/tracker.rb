@@ -8,7 +8,9 @@
 # shared by every save of that run), noted in `draft_claims.txt`. Saving, not loading, so a player with many saves
 # can look through them without one taking the link. Until then, and in any other playthrough, nothing is sent.
 # Several link files can sit side by side (two players, or one in two drafts), each claimed by its own save. A new
-# /gamelink has a new code, so it waits for a save again. Each game's adapter calls `saved` after a save succeeds.
+# /gamelink has a new code, so it waits for a save again; a save that already has a link moves to a newer one from
+# another draft (relinked into a new draft), never to another trainer's in its own. Each game's adapter calls `saved`
+# after a save succeeds.
 #
 # Each post also carries the fair play watch's report (core/watch.rb, `watch`), which is trimmed once the post is
 # accepted.
@@ -133,18 +135,23 @@ module DraftTracker
       links.group_by { |l| [l['trainer'], l['draft'] || 'live'] }.values.map { |same| same.max_by { |l| l['mtime'] } }
     end
 
-    # This playthrough's link: the one it claimed, else, right after a save (`take`), the newest link file no save
-    # has claimed (claimed now). Claims of links whose files are gone are dropped.
+    # This playthrough's link: the newest it claimed. Right after a save (`take`) it claims the newest link file no
+    # save has claimed, if it holds none, or if that file is newer and from another draft (the player relinked into
+    # a new draft); never another trainer's in its own draft, which is someone else's on a shared PC. A link it
+    # moved from stays claimed, so no other save picks it up. Claims of links whose files are gone are dropped.
     def claim(id, links, take = false)
       claims = @session_claims.merge(read_claims).select { |code, _| links.any? { |l| l['code'] == code } }
-      mine = links.find { |l| claims[l['code']] == id }
-      return mine if mine || !take
-      mine = links.reject { |l| claims.key?(l['code']) }.max_by { |l| l['mtime'] }
-      return nil if mine.nil?
-      claims[mine['code']] = id
-      @session_claims[mine['code']] = id
+      mine = links.select { |l| claims[l['code']] == id }.max_by { |l| l['mtime'].to_f }
+      return mine unless take
+      draft = ->(l) { l['draft'] || 'live' }
+      fresh = links.reject { |l| claims.key?(l['code']) }
+      fresh = fresh.select { |l| l['mtime'].to_f > mine['mtime'].to_f && draft.(l) != draft.(mine) } if mine
+      fresh = fresh.max_by { |l| l['mtime'].to_f }
+      return mine if fresh.nil?
+      claims[fresh['code']] = id
+      @session_claims[fresh['code']] = id
       write_claims(claims)
-      mine
+      fresh
     end
 
     def read_link(file)

@@ -159,6 +159,30 @@ Dir.mktmpdir do |dir|
     check("after a restart the link waits for a save again", T.link.nil?)
     T.saved
     check("and the next save claims it afresh", T.link && T.link['code'] == 'newer')
+
+    # A save that already holds a link moves to a newer one from another draft (the player relinked into a new test
+    # draft), but never to another trainer's link in its own draft (two players on one PC).
+    drafted = ->(file, trainer, draft, code, age) do
+      File.write(file, %({"webhook": "https://discord.com/api/webhooks/6/u", "trainer": "#{trainer}", ) +
+                       %("draft": "#{draft}", "code": "#{code}"}))
+      File.utime(Time.now, Time.now + age, file)
+    end
+    drafted.('draft_link-duckie.json', 'Duckie', 'live', 'duckie-live', 80)
+    T.saved
+    check("another trainer's newer link in the same draft isn't taken by a save that has one",
+          T.link && T.link['code'] == 'newer')
+    drafted.('draft_link-aby-test2.json', 'Aby', 'test2', 'aby-test2', 90)
+    T.saved
+    check("a newer link from another draft moves the save to it", T.link && T.link['code'] == 'aby-test2' &&
+           File.read(T::CLAIMS_FILE).lines.sort == ["aby-test2 111\n", "newer 111\n"])
+    $Trainer.id = 222
+    T.saved
+    check("and its old link stays its own: another save takes only what's free", T.link &&
+           T.link['code'] == 'duckie-live')
+    $Trainer.id = 111
+    T.instance_variable_set(:@session_claims, {})   # a restart
+    T.instance_variable_set(:@link_stamp, nil)
+    check("after a restart the save keeps the newest link it holds", T.link && T.link['code'] == 'aby-test2')
   end
 end
 
