@@ -125,7 +125,13 @@ Dir.mktmpdir do |dir|
     DraftHTTP.instance_variable_set(:@answer, roster_body('draft-roster v1 AA==', ['1.12.0', 7000]))
     look.(1000)
     check("read with the roster", U.need == ['1.12.0', 7000] && U.due)
-    check("and kept on disk", File.read(U::CACHE_FILE) == "555 1.12.0 7000\n")
+    check("and kept on disk", File.read(U::CACHE_FILE) == "555 1.12.0 7000 #{U.sign(link, '555', '1.12.0', 7000)}\n")
+    File.write(U::CACHE_FILE, File.read(U::CACHE_FILE).sub('7000', '9999999'))   # the requirement edited by hand
+    R.roster_id = nil; U.need = nil
+    DraftHTTP.instance_variable_set(:@answer, nil)
+    look.(4000)
+    check("an edited requirement is ignored", U.need.nil?)
+    File.write(U::CACHE_FILE, "555 1.12.0 7000 #{U.sign(link, '555', '1.12.0', 7000)}\n")
     R.roster_id = nil; U.need = nil   # a restart, offline
     DraftHTTP.instance_variable_set(:@answer, nil)
     look.(5000)

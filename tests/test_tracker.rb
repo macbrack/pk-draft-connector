@@ -14,6 +14,9 @@ $PokemonStorage = Struct.new(:boxes).new([Box.new([nil, Mon.new(19, :RATTATA, 1,
 $game_switches = {}
 
 T = DraftTracker
+# The claims on disk without their signatures: "<code> <trainer ID>" lines.
+def claims_file = File.read(T::CLAIMS_FILE).lines.map { |l| l.split.first(2).join(' ') + "\n" }.join
+
 LINK = 'draft_link.json'   # the name every link file had before the bot named them per trainer
 posts = []
 DraftHTTP.client = :net_http   # Rejuvenation ships net/http: the gzipped file
@@ -48,7 +51,13 @@ Dir.mktmpdir do |dir|
     roster_looks = 0
     DraftRoster.singleton_class.send(:define_method, :look) { |*a| roster_looks += 1 }
     T.saved
-    check("saving claims it for the playthrough saved", File.read(T::CLAIMS_FILE) == "c0de 111\n")
+    check("saving claims it for the playthrough saved", claims_file == "c0de 111\n")
+    good_claims = File.read(T::CLAIMS_FILE)
+    File.write(T::CLAIMS_FILE, good_claims.sub('111', '222'))
+    check("a claim edited by hand holds nothing", T.read_claims(T.links).empty?)
+    File.write(T::CLAIMS_FILE, "c0de 111\n")
+    check("nor one without its signature", T.read_claims(T.links).empty?)
+    File.write(T::CLAIMS_FILE, good_claims)
     check("and reads its roster at once, so the marks are there", roster_looks == 1)
     T.thread&.join
     check("and the save is posted at once, to the link's webhook",
@@ -116,9 +125,9 @@ Dir.mktmpdir do |dir|
     $Trainer.id = 111
     T.saved
     check("a link file named for its trainer works too", sends.(1500) == ['run1'])
-    check("and the playthrough saved claims it", File.read(T::CLAIMS_FILE) == "run1 111\n")
+    check("and the playthrough saved claims it", claims_file == "run1 111\n")
     T.saved
-    check("saving again changes nothing", File.read(T::CLAIMS_FILE) == "run1 111\n")
+    check("saving again changes nothing", claims_file == "run1 111\n")
     $Trainer.id = 222
     $Trainer.party[0].level = 16
     T.saved
@@ -127,7 +136,7 @@ Dir.mktmpdir do |dir|
     check("a second link file waits for a save", sends.(1650) == [])
     T.saved
     check("and is claimed by the playthrough saved next", sends.(1700) == ['run2'] &&
-           File.read(T::CLAIMS_FILE).lines.sort == ["run1 111\n", "run2 222\n"])
+           claims_file.lines.sort == ["run1 111\n", "run2 222\n"])
     $Trainer.id = 111
     check("each save sends with its own link", sends.(1800) == ['run1'])
     $Trainer.id = 333
@@ -136,7 +145,7 @@ Dir.mktmpdir do |dir|
     link_file.('draft_link-Aby.json', '3/z', 'run1b', 30)   # a new /gamelink: a new code, free to claim again
     T.saved
     check("a new /gamelink moves the link to the playthrough saved next", sends.(2000) == ['run1b'] &&
-           File.read(T::CLAIMS_FILE).lines.sort == ["run1b 333\n", "run2 222\n"])
+           claims_file.lines.sort == ["run1b 333\n", "run2 222\n"])
     $Trainer.id = 111
     $Trainer.party[0].level = 18
     check("and the old playthrough no longer sends", sends.(2100) == [])
@@ -160,7 +169,7 @@ Dir.mktmpdir do |dir|
     link_file.('draft_link-aby.json', '5/v', 'new', 50)
     T.saved
     check("a newer link for the same trainer replaces it, whatever its name", T.link && T.link['code'] == 'new' &&
-           File.read(T::CLAIMS_FILE) == "new 111\n")
+           claims_file == "new 111\n")
     File.write('draft_link-aby (1).json', %({"webhook": "https://discord.com/api/webhooks/5/v", "trainer": "Aby", ) +
                %("code": "newer", "draft": "live"}))
     File.utime(Time.now, Time.now + 60, 'draft_link-aby (1).json')
@@ -192,7 +201,7 @@ Dir.mktmpdir do |dir|
     drafted.('draft_link-aby-test2.json', 'Aby', 'test2', 'aby-test2', 90)
     T.saved
     check("a newer link from another draft moves the save to it", T.link && T.link['code'] == 'aby-test2' &&
-           File.read(T::CLAIMS_FILE).lines.sort == ["aby-test2 111\n", "newer 111\n"])
+           claims_file.lines.sort == ["aby-test2 111\n", "newer 111\n"])
     $Trainer.id = 222
     T.saved
     check("and its old link stays its own: another save takes only what's free", T.link &&
@@ -225,7 +234,7 @@ Dir.mktmpdir do |dir|
     T.instance_variable_set(:@link_stamp, nil)
     T.instance_variable_set(:@session_claims, {})
     T.singleton_class.send(:alias_method, :__write_claims, :write_claims)
-    T.define_singleton_method(:write_claims) { |_| nil }   # what a failed write leaves: no file
+    T.define_singleton_method(:write_claims) { |*| nil }   # what a failed write leaves: no file
     File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/7/t", "trainer": "Aby", "code": "ro"}')
     $Trainer.party[0].level = 19
     T.saved
@@ -334,11 +343,11 @@ check_save_claims("A Rejuvenation save") { |works| $save_works = works; pbSave }
 Dir.mktmpdir do |dir|
   Dir.chdir(dir) do
     File.write('draft_link-aby.json', '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "f12"}')
-    T.define_singleton_method(:write_claims) { |_| nil }   # a read-only folder
+    T.define_singleton_method(:write_claims) { |*| nil }   # a read-only folder
     T.saved
     check("before the reset the save holds the link", T.link && T.link['code'] == 'f12')
     draft_test_load_script(REJUV_SCRIPT)
-    T.define_singleton_method(:write_claims) { |_| nil }
+    T.define_singleton_method(:write_claims) { |*| nil }
     check("after an F12 reset the same playthrough still has it", T.link && T.link['code'] == 'f12')
   end
 end

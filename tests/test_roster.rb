@@ -272,7 +272,7 @@ Dir.mktmpdir do |dir|
     R.save_cache('556', "#{R::PREFIX}AA==", sl)
     check("and is written whole again", R.cached.keys == %w[556] &&
           File.read(R::CACHE_FILE, encoding: 'utf-8').valid_encoding?)
-    File.binwrite(DraftUpdate::CACHE_FILE, "\xFF\n555 1.12.0 5000\n".b)
-    check("the draft's required version is read past a damaged byte too", DraftUpdate.cached == { '555' => ['1.12.0', 5000] })
+    File.binwrite(DraftUpdate::CACHE_FILE, "\xFF\n555 1.12.0 5000 #{DraftUpdate.sign(sl, '555', '1.12.0', '5000')}\n".b)
+    check("the draft's required version is read past a damaged byte too", DraftUpdate.cached(sl) == { '555' => ['1.12.0', 5000] })
   end
 end

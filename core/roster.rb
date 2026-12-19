@@ -53,7 +53,7 @@ module DraftRoster
       if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
         @roster_id = id
         @bits = id ? load_cache(id, link) : nil
-        DraftUpdate.load(id)
+        DraftUpdate.load(id, link)
         @next_read = 0
       end
       return if id.nil? || busy? || now < @next_read
@@ -67,7 +67,7 @@ module DraftRoster
           @bits = bits
           @read_at = Time.now.to_i
           save_cache(id, text, link)
-          DraftUpdate.read(id, body)   # the draft's required connector, beside the roster (core/update.rb)
+          DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
           @next_read = now + READ_EVERY
         end
       end
