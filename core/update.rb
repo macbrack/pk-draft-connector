@@ -71,14 +71,21 @@ module DraftUpdate
     # What the player is told: before the hour is up, how long they have; after, that battles wait for it.
     def message(now = Time.now.to_i, need = @need)
       return '' if need.nil?
-      if locked?(now, need)
-        _INTL("Your Pokémon can't battle until you update the Pokémon Draft Connector to {1}. Get it with " \
-              "/connector in Discord.", need[0])
-      else
-        mins = [(need[1] - now + 59) / 60, 1].max
-        _INTL("Pokémon Draft Connector {1} is out. Update within {2} minutes, or your Pokémon can't battle until " \
-              "you do. Get it with /connector in Discord.", need[0], mins)
-      end
+      text = if locked?(now, need)
+               _INTL("Your Pokémon can't battle until you update the Pokémon Draft Connector to {1}.", need[0])
+             else
+               mins = [(need[1] - now + 59) / 60, 1].max
+               _INTL("Pokémon Draft Connector {1} is out. Update within {2} minutes, or your Pokémon can't battle " \
+                     "until you do.", need[0], mins)
+             end
+      text + ' ' + where_to_get
+    end
+
+    # Where the update is: the title menu while it offers one (core/install.rb), else Discord.
+    def where_to_get
+      return _INTL("Get it with /connector in Discord.") unless defined?(DraftInstall) && DraftInstall.available
+      _INTL("Save, restart the game and choose Update Draft Connector on the title screen (or get it with " \
+            "/connector in Discord).")
     end
 
     # A battle ended (each game's battle.rb): tell the player again at the next safe moment.

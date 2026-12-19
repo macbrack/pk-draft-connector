@@ -9,6 +9,7 @@ Aura pack ([macbrack/rejuvenation-plus](https://github.com/macbrack/rejuvenation
 | Box sync | The party, PC boxes and trainer card (badges, ID, money, Pokedex, play time, sprite, and whether you have beaten the Champion) reach the bot's `/caught` and Trainer info whenever they change, a few seconds after the change settles. Offline play is fine; it catches up later. |
 | Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. Link and online battles with a friend's game block nothing. |
 | Draft marks | By default a gold check on the player's drafted Pokemon and a red X on the ones they can't use, in the PC and summary, and a banner on wild Pokemon they can catch (Rejuvenation and Reborn: DRAFTED or UNDRAFTED; Tectonic: the check or red X after the level). Each save can pick Both (the default), Checks (only the gold checks and DRAFTED), Red X (only the red X's and UNDRAFTED) or Hide (no PC or summary marks; battles keep DRAFTED). Rejuvenation: the PC box menu's "Draft Marks"; Reborn: Options, "Draft Checks"; Tectonic: Options, User Interface Options, "Draft Checks". |
+| Updating in the game | Rejuvenation and Reborn: when the draft bot has a newer connector, the title screen shows "Update Draft Connector", just above New Game. Choosing it downloads the update from the bot, checks it really is this project's release, puts it in place and closes the game; start it again to play on the new version. It needs a game link (the bot's `/gamelink`). |
 | Updates | When a draft requires the newest connector (the bot's `/fairplay require_update:`), a game on an older one says so on the overworld as soon as it learns of the new release, each time the game starts and after every battle. An hour after the release the player's own Pokemon can't battle until they install it (`/connector` in Discord gets it). Nothing outside battle changes. |
 | Fair play | For prized leagues: the bot's admins see what the game saw, flagged in their own channel (`/fairplay` in the bot). The debug menu and what it made or changed (Pokemon, money, badges, items), Pokemon from nowhere or duplicated, debug mode, the game's difficulty (Reborn: the AllGen mod's Battle Mode and the Battle Style, Shift or Set) and codes (and the first battle after they change), each battle in which the player took Shift's free switch (Reborn), every gym, Elite Four and Champion win with the team that won it and the difficulty it was won on, the badges the player had at each report, play and saves made without the connector, a save changed outside the game, trades with other players, undrafted Pokemon taken into a battle, and mod files or game scripts the league hasn't approved. Trades with the game's own characters, gifts, eggs and evolutions are the game's own and never flagged. Nothing is blocked or changed; it catches casual cheating, not someone who edits the mod. |
 
@@ -28,7 +29,10 @@ save and save the game once: the playthrough you save first claims the link. Loa
 them does nothing, and other playthroughs in the folder send nothing, even when saved. A new `/gamelink` replaces the
 old file and waits for a save again.
 
-**Updating** is unzipping the new release over the old one (`/connector` in the bot's Discord hands out the newest) (in Tectonic, then starting once with `Debug Game.bat` again). **With the Aura pack** (releases after 1.6.0) install
+**Updating**: in Rejuvenation and Reborn, choose "Update Draft Connector" on the title screen (it shows while a
+newer one is out). Otherwise unzip the new release over the old one (`/connector` in the bot's Discord hands out the
+newest; in Tectonic, then start once with `Debug Game.bat` again). Connectors before the title screen updater
+(1.15 and older) are updated by hand once. **With the Aura pack** (releases after 1.6.0) install
 both, the pack first; Aura 1.6.0 and older have their own copy of the draft code, so update Aura first. Updating
 Aura sets the old `patch` folder aside, so unzip the connector again after it.
 
@@ -48,6 +52,10 @@ and its marks; `games/rebornverse/` holds what Reborn and Rejuvenation share, as
 - Release: a PR that changes what players get adds a fragment in `changes/` ([changes/README.md](changes/README.md));
   it never edits a version. When fragments reach `main`, the `release` workflow picks the version, writes
   `version.json` and the `CHANGELOG.md` section, runs the full check, tags `vX.Y.Z` and publishes one zip per game.
-  "Run workflow" on it releases whatever is waiting.
+  "Run workflow" on it releases whatever is waiting. Each release also carries a signed update package per game
+  (`draft-connector-<game>.update`) for the title screen updater, signed with the `UPDATE_SIGNING_KEY` Actions secret
+  (an RSA private key, made on MacLeod's PC and never anywhere else; its public half is `KEY_N` in `core/install.rb`,
+  and the release stops before tagging if the secret isn't that key: `ruby tools/build.rb --check-key`). A new key
+  means a new `KEY_N`, and games on the old one then update by hand once.
 
 Agents and contributors: read [AGENTS.md](AGENTS.md) first.

@@ -3,8 +3,8 @@
 # The bot keeps one roster message per linked trainer in its hidden channel and edits it whenever their drafted
 # families change. The link file of the save that's loaded (DraftTracker.link: each playthrough claims its own)
 # names that message as "roster"; this reads it back through the same webhook (Discord lets a webhook read its own
-# messages), on a background thread while on the overworld: when the link changes, then every few minutes. The last
-# roster of each link is kept in `draft_roster.txt` next to the link files, so it holds offline and from the first
+# messages), on a background thread: on the overworld when the link changes, then every minute, and at once as the
+# party or PC opens (`soon`). The last roster of each link is kept in `draft_roster.txt` next to the link files, so it holds offline and from the first
 # battle after a restart. A link file without "roster" (made before rosters began) blocks nothing.
 #
 # The roster is `draft-roster v1 <url-safe base64>`: a bitset, bit n set when species id n (the dex number the
@@ -17,7 +17,8 @@ module DraftRoster
   CACHE_FILE = 'draft_roster.txt'
   PREFIX = 'draft-roster v1 '
   CHECK_EVERY = 120          # map frames between looks (about 3 s at 40 fps)
-  READ_EVERY = 300           # seconds between reads of the roster message
+  READ_EVERY = 60            # seconds between reads of the roster message, so a trade shows within a minute
+  SOON_GAP = 15              # seconds at least between reads asked for at once (`soon`), to spare Discord's limits
   RETRY_AFTER = 60           # seconds after a read that failed (offline, Discord down)
   CACHE_KEEP = 8             # rosters kept on disk (one per link in use)
 
@@ -28,6 +29,7 @@ module DraftRoster
   @bits = nil                # the roster's bitset (a binary String), nil while there's none
   @roster_id = nil           # the roster message the bitset came from
   @next_read = 0
+  @tried_at = 0              # when a read last started
   @thread = nil
 
   class << self
@@ -59,6 +61,7 @@ module DraftRoster
       end
       return if id.nil? || busy? || now < @next_read
       @next_read = now + RETRY_AFTER   # until this read succeeds
+      @tried_at = now
       url = "#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}"
       @thread = Thread.new do
         body = DraftHTTP.get(url).to_s
@@ -69,9 +72,20 @@ module DraftRoster
           @read_at = Time.now.to_i
           save_cache(id, text, link)
           DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
+          DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
           @next_read = now + READ_EVERY
         end
       end
+    end
+
+    # The party or PC was opened (each game's marks.rb): read the roster now rather than at the next minute, so a
+    # pick or trade just made shows, unless a read started in the last SOON_GAP seconds. Never raises.
+    def soon(now = Time.now.to_i)
+      return if @off || now - @tried_at < SOON_GAP
+      @next_read = 0
+      look(now)
+    rescue StandardError
+      nil
     end
 
     def busy?
