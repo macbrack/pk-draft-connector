@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.2 - 2026-12-19
+- Draft marks show right away: a linked save loaded from the title screen has them from the first moment, and a save that has just linked to the draft reads its roster as it saves, so there is no short wait with no checks or X marks.
+
 ## 1.14.1 - 2026-12-19
 - A save that was already linked to one draft now moves to a newer link from another draft (a new test draft, say) the next time you save, instead of staying on the old link and syncing nowhere. Another player's link in the same draft is still never taken.
 
