@@ -22,6 +22,7 @@ module DraftRoster
   CACHE_KEEP = 8             # rosters kept on disk (one per link in use)
 
   @frames = 0
+  @looked = false            # whether the first frame of a launch has looked yet
   @bits = nil                # the roster's bitset (a binary String), nil while there's none
   @roster_id = nil           # the roster message the bitset came from
   @next_read = 0
@@ -30,11 +31,13 @@ module DraftRoster
   class << self
     attr_accessor :bits, :roster_id, :next_read, :thread, :off
 
-    # Called once per map frame: only counts, unless it's time to look.
+    # Called once per map frame: only counts, unless it's time to look. The first frame of a launch looks at once, so
+    # a save loaded with a link has its marks from the start (the cached roster) rather than a few seconds in.
     def tick
       return if @off
       @frames += 1
-      return if @frames < CHECK_EVERY
+      return if @frames < CHECK_EVERY && @looked
+      @looked = true
       @frames = 0
       look
     rescue StandardError => e

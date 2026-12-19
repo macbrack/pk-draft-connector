@@ -141,6 +141,7 @@ module DraftTracker
       id = DraftGame.player_id
       claim(id, links, true) unless id.nil?
       @link_stamp = nil
+      DraftRoster.look   # the new link's roster is read now, so the marks are there as the save ends
       now
     rescue StandardError
       nil
