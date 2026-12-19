@@ -56,7 +56,8 @@ Dir.mktmpdir do |dir|
     File.write(T::CLAIMS_FILE, good_claims.sub('111', '222'))
     check("a claim edited by hand holds nothing", T.read_claims(T.links).empty?)
     File.write(T::CLAIMS_FILE, "c0de 111\n")
-    check("nor one without its signature", T.read_claims(T.links).empty?)
+    check("a claims file from before signing is taken once, so nobody links again", T.read_claims(T.links) == { 'c0de' => 111 })
+    check("and written back signed", File.read(T::CLAIMS_FILE).split.length == 3 && T.read_claims(T.links) == { 'c0de' => 111 })
     File.write(T::CLAIMS_FILE, good_claims)
     check("and reads its roster at once, so the marks are there", roster_looks == 1)
     T.thread&.join
