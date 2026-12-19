@@ -162,6 +162,21 @@ Dir.mktmpdir do |dir|
   end
 end
 
+# A launch with a link already claimed: the first look posts at once, without waiting to hold still.
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "l4unch"}')
+    T.saved
+    T.thread&.join
+    before = posts.length
+    T.sent = nil; T.pending = nil   # the game launched again with the same link
+    look.(5000)
+    check("a launch's first look posts at once", posts.length == before + 1)
+    look.(5020)
+    check("and the next look sends nothing more", posts.length == before + 1)
+  end
+end
+
 # A game folder the player can't write to (draft_claims.txt fails): the claim a save takes holds for the session.
 Dir.mktmpdir do |dir|
   Dir.chdir(dir) do

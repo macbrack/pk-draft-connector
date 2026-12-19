@@ -16,6 +16,9 @@
 # What the game holds comes from its adapter (DraftGame, one per game): the party and boxes, the badges and the
 # trainer card as the game draws it, for the bot's Trainer info and its badge level cap.
 #
+# The first look of a launch (and of a newly claimed link) posts at once too, so the bot knows the player is
+# playing without waiting for anything to hold still.
+#
 # On the overworld (Scene_Map#update) it looks every couple of seconds. Once a change has held still for one more
 # look, it posts the whole lot on a background thread, so the game never waits on the network. Some posts can't wait
 # (DraftTracker.now): a save is posted as it's made and the debug menu as it closes, wherever the player is, and the
@@ -72,7 +75,7 @@ module DraftTracker
       mons = collect
       return if mons.nil?
       DraftWatch.look(link, DraftGame.held)
-      urgent = DraftWatch.urgent? || urgent
+      urgent = DraftWatch.urgent? || urgent || (@sent.nil? && @pending.nil?)   # a launch's first look: the bot hears at once
       fp = [mons, DraftWatch.fingerprint].hash
       return if fp == @sent
       if fp != @pending && !urgent   # changed since the last look: wait for it to hold still
