@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.0 - 2026-12-19
+- The trainer card now keeps a death tally: how many times your whole party was knocked out, and how many times you reset or quit in the middle of a battle. It's kept beside the game, so loading an older save doesn't wipe it.
+
 ## 1.17.0 - 2026-12-19
 - Fair play: every trainer battle is reported with the difficulty it was fought on and whether it was won, so a league can see each fight played off its hard mode (Boo League 9: AllGen). These go with the next save, not as posts of their own.
 
