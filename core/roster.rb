@@ -52,7 +52,7 @@ module DraftRoster
       id = link && link['roster'].to_s =~ /\A\d+\z/ ? link['roster'] : nil
       if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
         @roster_id = id
-        @bits = id ? load_cache(id) : nil
+        @bits = id ? load_cache(id, link) : nil
         DraftUpdate.load(id)
         @next_read = 0
       end
@@ -66,7 +66,7 @@ module DraftRoster
         if bits && @roster_id == id
           @bits = bits
           @read_at = Time.now.to_i
-          save_cache(id, text)
+          save_cache(id, text, link)
           DraftUpdate.read(id, body)   # the draft's required connector, beside the roster (core/update.rb)
           @next_read = now + READ_EVERY
         end
@@ -142,27 +142,38 @@ module DraftRoster
       m && m[1].gsub(/\\(.)/, '\1')
     end
 
-    # The cache: an "<roster message id>" line, then its content, for the CACHE_KEEP rosters read last (one per link
-    # file in use: several saves can each have their own). It's only a copy of what Discord holds, so a damaged or
-    # edited file (a byte that isn't UTF-8) never stops the roster: what can't be read is read again from Discord.
+    # The cache: an "<roster message id>" line, its content, then its signature, for the CACHE_KEEP rosters read last
+    # (one per link file in use: several saves can each have their own). It's only a copy of what Discord holds, so a
+    # damaged or edited file (a byte that isn't UTF-8) never stops the roster: what can't be read is read again from
+    # Discord. The signature (`sign`) is made with the link's secret, so a roster edited by hand, or a cache from
+    # before signing, is ignored the same way and reads again from Discord.
     def cached
       return {} unless File.exist?(CACHE_FILE)
-      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").each_slice(2)
-          .select { |id, text| id.to_s.match?(/\A\d+\z/) && text }.to_h
+      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").each_slice(3)
+          .select { |id, text, sig| id.to_s.match?(/\A\d+\z/) && text && sig }.to_h { |id, text, sig| [id, [text, sig]] }
     rescue StandardError
       {}
     end
 
-    def load_cache(id)
-      parse(cached[id].to_s.strip)
+    def load_cache(id, link)
+      text, sig = cached[id]
+      sig && sig == sign(link, id, text.to_s.strip) ? parse(text.to_s.strip) : nil
     end
 
-    def save_cache(id, text)
-      rosters = cached.reject { |k, _| k == id }.to_a.last(CACHE_KEEP - 1) << [id, text]
-      File.write("#{CACHE_FILE}.tmp", rosters.map { |k, t| "#{k}\n#{t}\n" }.join)
+    def save_cache(id, text, link)
+      rosters = cached.reject { |k, _| k == id }.to_a.last(CACHE_KEEP - 1) << [id, [text, sign(link, id, text)]]
+      File.write("#{CACHE_FILE}.tmp", rosters.map { |k, (t, sig)| "#{k}\n#{t}\n#{sig}\n" }.join)
       File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
     rescue StandardError
       nil   # a read-only folder: the roster still holds for this session
+    end
+
+    # A keyed 64-bit FNV-1a of the roster message's id and content, keyed with the link's webhook (its secret). Pure
+    # Ruby, so every engine signs the same. It stops a hand edit of the cache, not a player who reads this mod.
+    def sign(link, id, text)
+      hash = 0xcbf29ce484222325
+      "#{link && link['webhook']}\n#{id}\n#{text}".each_byte { |b| hash = ((hash ^ b) * 0x100000001b3) & 0xffffffffffffffff }
+      format('%016x', hash)
     end
   end
 end

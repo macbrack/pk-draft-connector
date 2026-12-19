@@ -208,7 +208,7 @@ Dir.mktmpdir do |dir|
     look.(1000)
     check("reads the roster message through the webhook",
            fetched == ['https://discord.com/api/webhooks/1/x/messages/555'] && R.drafted?(25) && !R.drafted?(19))
-    check("and keeps it on disk", File.read(R::CACHE_FILE) == "555\n#{roster_text(DRAFTED)}\n")
+    check("and keeps it on disk", File.read(R::CACHE_FILE) == "555\n#{roster_text(DRAFTED)}\n#{R.sign(link, '555', roster_text(DRAFTED))}\n")
     look.(1100)
     check("not read again within #{R::READ_EVERY} s", fetched.length == 1)
 
@@ -259,10 +259,18 @@ check("and then every #{R::CHECK_EVERY} frames", looks == 1)
 # the roster never loaded from it and every read from Discord failed to be kept: no blocking at all that session.
 Dir.mktmpdir do |dir|
   Dir.chdir(dir) do
-    File.binwrite(R::CACHE_FILE, "555\n#{R::PREFIX}#{[[1 << 3].pack('C*')].pack('m0')}\n\xFF\xFE\n".b)
-    check("a damaged cache still gives the rosters it holds", R.load_cache('555') == [8].pack('C*'))
-    R.save_cache('556', "#{R::PREFIX}AA==")
-    check("and is written whole again", R.cached.keys == %w[555 556] &&
+    sl = { 'webhook' => 'https://discord.com/api/webhooks/1/x' }
+    good = "#{R::PREFIX}#{[[1 << 3].pack('C*')].pack('m0')}"
+    File.binwrite(R::CACHE_FILE, "555\n#{good}\n#{R.sign(sl, '555', good)}\n\xFF\xFE\n".b)
+    check("a damaged cache still gives the rosters it holds", R.load_cache('555', sl) == [8].pack('C*'))
+    check("a roster edited by hand is ignored, and read again from Discord",
+          (File.binwrite(R::CACHE_FILE, File.binread(R::CACHE_FILE).sub('CA==', 'f/8=')) && R.load_cache('555', sl).nil?))
+    check("so is one signed with another link's secret",
+          (File.binwrite(R::CACHE_FILE, "555\n#{good}\n#{R.sign(sl, '555', good)}\n") &&
+           R.load_cache('555', sl) == [8].pack('C*') && R.load_cache('555', { 'webhook' => 'https://discord.com/api/webhooks/2/y' }).nil?))
+    check("and a cache from before signing", (File.binwrite(R::CACHE_FILE, "555\n#{good}\n") && R.load_cache('555', sl).nil?))
+    R.save_cache('556', "#{R::PREFIX}AA==", sl)
+    check("and is written whole again", R.cached.keys == %w[556] &&
           File.read(R::CACHE_FILE, encoding: 'utf-8').valid_encoding?)
     File.binwrite(DraftUpdate::CACHE_FILE, "\xFF\n555 1.12.0 5000\n".b)
     check("the draft's required version is read past a damaged byte too", DraftUpdate.cached == { '555' => ['1.12.0', 5000] })
