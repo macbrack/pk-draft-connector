@@ -23,6 +23,8 @@ module DraftRoster
 
   @frames = 0
   @looked = false            # whether the first frame of a launch has looked yet
+  @read_at = nil             # when the roster was last read from Discord (not from the cache)
+  @launched = Time.now.to_i
   @bits = nil                # the roster's bitset (a binary String), nil while there's none
   @roster_id = nil           # the roster message the bitset came from
   @next_read = 0
@@ -63,6 +65,7 @@ module DraftRoster
         bits = parse(text)
         if bits && @roster_id == id
           @bits = bits
+          @read_at = Time.now.to_i
           save_cache(id, text)
           DraftUpdate.read(id, body)   # the draft's required connector, beside the roster (core/update.rb)
           @next_read = now + READ_EVERY
@@ -72,6 +75,21 @@ module DraftRoster
 
     def busy?
       !@thread.nil? && @thread.alive?
+    end
+
+    # What the fair play watch reports of the roster in use (spec section 8, `roster`): a digest of its bitset (FNV-1a,
+    # which every engine has) and how long it has gone unconfirmed by Discord (since the last read, or since launch
+    # while there's none), so the bot can tell a roster that differs from the draft's because it's old from one
+    # edited on disk. nil with no roster.
+    def report(now = Time.now.to_i)
+      return nil if @bits.nil?
+      { 'digest' => digest(@bits), 'since' => [now - (@read_at || @launched), 0].max }
+    end
+
+    def digest(bits)
+      hash = 0x811c9dc5
+      bits.each_byte { |b| hash = ((hash ^ b) * 0x01000193) & 0xffffffff }
+      format('%08x', hash)
     end
 
     # Whether the roster lets this species battle. True when there's no roster or it's empty: nothing is blocked.

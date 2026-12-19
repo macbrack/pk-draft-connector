@@ -22,6 +22,19 @@ check("an empty roster (no picks yet) blocks nothing", (R.bits = R.parse(roster_
 R.bits = nil
 check("no roster blocks nothing", R.drafted?(25) && R.drafted?(999))
 
+# What the fair play watch reports of the roster in use: a digest of the bitset, and how long Discord hasn't confirmed it.
+check("no roster, nothing to report", R.report.nil?)
+R.bits = R.parse(roster_text(DRAFTED))
+r1 = R.report(R.instance_variable_get(:@launched) + 90)
+check("a roster is reported by digest, unconfirmed since launch until Discord is read",
+      r1['digest'] == R.digest(R.bits) && r1['digest'].match?(/\A\h{8}\z/) && r1['since'] == 90, r1.inspect)
+check("another roster has another digest", R.digest(R.parse(roster_text(DRAFTED + [30]))) != r1['digest'])
+check("the digest is FNV-1a of the bitset's bytes (the bot computes the same)", R.digest("abc".b) == '1A47E90B'.downcase)
+R.instance_variable_set(:@read_at, 5000)
+check("and since the last read once there is one", R.report(5030)['since'] == 30)
+R.instance_variable_set(:@read_at, nil)
+R.bits = nil
+
 # The base game's Pokemon with the engine's battle-only flag (Scripts/Rejuv/Battle/Battler.rb: attr_accessor :unusable).
 Mon = Struct.new(:dexnum, :hp, :egg) do
   attr_accessor :unusable

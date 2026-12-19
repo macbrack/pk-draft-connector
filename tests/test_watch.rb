@@ -465,6 +465,10 @@ check("the post carries the session, debug mode, the version and the settings",
       watch['version'] == 'test' && watch['codes'] == [['qolcode']] && count.zero? && led.equal?(W.ledger))
 check("and the game's packs, by name, with only the codes the game has",
       watch['packs'] == { 'qol' => %w[qolcode doublemoney] }, watch['packs'].inspect)
+check("and no roster while there's none", !watch.key?('roster'))
+DraftRoster.bits = DraftRoster.parse(DraftRoster::PREFIX + ['AQ=='].first.tr('+/', '-_'))
+check("and the roster in use, by digest", W.payload[0]['roster'].keys == %w[digest since])
+DraftRoster.bits = nil
 saved = watch['saved']
 check("and the last save: when (real time), at what play time, and which save it was",
       saved.is_a?(Hash) && (Time.now.to_i - saved['at']).between?(0, 60) && saved['play'] == $t &&

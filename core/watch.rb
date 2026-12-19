@@ -429,6 +429,7 @@ module DraftWatch
       out['files'] = @files if @files && !@files_sent
       out['baseline'] = led['baseline'] if led['baseline']
       out['fault'] = @fault if @off && @fault
+      out['roster'] = DraftRoster.report
       [out.compact, events.length, %w[files baseline].select { |k| out.key?(k) }, ledger]
     end
 
