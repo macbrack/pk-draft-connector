@@ -22,14 +22,6 @@ module DraftInstall
   MAGIC = 'draft-connector-update v1'
   # The release workflow's signing key (UPDATE_SIGNING_KEY's public half): RSA, PKCS#1 v1.5 with SHA-256.
   KEY_N = %w[
-    C38209AF3A0C8676D73E8FC46199C7D1B0391E7FEB8BE9AD641921DE2671885ABB8D592D0C12EE083A5811205050952C
-    4BC920456CE46B7C2F94F7EC8EE2A61547A87A46EE7AA578F78919C8EB93EEBDCED22C45871738F0916B082FA1F34994
-    6FA2D6B52E365097D04CC7255E3EF0666F404129836400DF9F8309930E5E50ADC96246DFF602480C81AE42C9AE40B272
-    69169D0D474EC9D5B8C5839A9102DC0808BBADFB6DD5DF17AAD0389A28BFB8CD74D2CC01B0371914ADD3622BA8FF1D34
-    7B9311CDB35A28BE24DC2815F402DB1D4279943E26C6D811997EF496D11C067B3323D111A90F6C6053317285A42E9367
-    DD477C1EAD4888EA75393979C1C5198896011782ECD1741698813988DD2E71291216C2121DBBFD6417CADC2008AF0ED8
-    8B91C8D43ABA8E1D612E2C4B2A49EF533F35EBDAB8B70B278DE5BA90ADF8141433C89359CF73111A480A52C4E2975601
-    29D46B80A3178551FF2D5753F0214D422EDDFE6E319631470277DE97704E8490CF1AF5C0AFD45454AEEA271B8DDCEF5F
   ].join.hex
   KEY_E = 65_537
   DIGEST_INFO = ['3031300d060960864801650304020105000420'].pack('H*')   # SHA-256's, RFC 8017 section 9.2
@@ -195,18 +187,39 @@ module DraftInstall
       Sha256.digest(data)
     end
 
-    # The files written beside their places, then moved over them, so a failure partway leaves the old ones in place.
-    # :ok, or :write.
+    # The files written beside their places, the old ones moved aside, then the new ones moved in. A failure at any
+    # step puts every old file back, so the game is never left half updated. :ok, or :write.
     def put(files)
       files.each do |path, bytes|
         make_dirs(File.dirname(path))
         File.binwrite("#{path}.draftnew", bytes)
       end
-      files.each { |path, _| File.rename("#{path}.draftnew", path) }
+      moved = []
+      files.each do |path, _|
+        File.rename(path, "#{path}.draftold") if File.exist?(path)
+        moved << path
+        File.rename("#{path}.draftnew", path)
+      end
+      files.each { |path, _| File.delete("#{path}.draftold") if File.exist?("#{path}.draftold") rescue nil }
       :ok
     rescue StandardError
-      files.each { |path, _| File.delete("#{path}.draftnew") if File.exist?("#{path}.draftnew") rescue nil }
+      undo(files, moved || [])
       :write
+    end
+
+    # Back to the files as they were: what was moved in goes, what was moved aside comes back.
+    def undo(files, moved)
+      moved.each do |path|
+        if File.exist?("#{path}.draftold")
+          File.delete(path) if File.exist?(path)
+          File.rename("#{path}.draftold", path)
+        elsif File.exist?(path) && !File.exist?("#{path}.draftnew")
+          File.delete(path)   # new to this version: there was nothing before it
+        end
+      rescue StandardError
+        nil
+      end
+      files.each { |path, _| File.delete("#{path}.draftnew") if File.exist?("#{path}.draftnew") rescue nil }
     end
 
     def make_dirs(dir)

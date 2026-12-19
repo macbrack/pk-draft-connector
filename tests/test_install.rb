@@ -20,7 +20,8 @@ end
 
 # A package as the release builds it (tools/build.rb `package`), from a folder of files.
 def make_package(files, game: 'reborn', version: '1.16.0', key: KEY)
-  Dir.mktmpdir do |dir|
+  Dir.mktmpdir do |tmp|
+    dir = File.join(tmp, 'a', 'b')   # deep enough that a path climbing out still lands in this temporary folder
     files.each do |path, bytes|
       FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
       File.binwrite(File.join(dir, path), bytes)
@@ -109,8 +110,16 @@ Dir.mktmpdir do |folder|
     File.write('patch/Graphics', 'a file where a folder goes')
     check("a write that fails changes nothing and leaves nothing behind",
           I.put(I.unpack(good)) == :write && File.read('patch/Mods/zzzz_draft_connector.rb') == 'old' &&
-            Dir.glob('**/*.draftnew').empty?)
+            Dir.glob('**/*.draft{new,old}').empty?)
     File.delete('patch/Graphics')
+    FileUtils.mkdir_p('patch/Graphics/Pictures/Draft')
+    FileUtils.mkdir_p('patch/Mods/zzzz_draft_connector.rb.draftold/x')   # the second old file can't be moved aside
+    File.write('patch/Graphics/Pictures/Draft/check.png', 'old png')
+    check("a file that can't be moved in after another was puts the first one back",
+          I.put(I.unpack(good)) == :write && File.read('patch/Mods/zzzz_draft_connector.rb') == 'old' &&
+            File.read('patch/Graphics/Pictures/Draft/check.png') == 'old png' &&
+            Dir.glob('**/*.draft{new,old}') == ['patch/Mods/zzzz_draft_connector.rb.draftold'])
+    FileUtils.rm_rf('patch/Mods/zzzz_draft_connector.rb.draftold')
 
     # The whole run, from the title menu's choice
     $said = []
@@ -193,3 +202,14 @@ Dir.mktmpdir do |folder|
     I.singleton_class.send(:alias_method, :run, :__run)
   end
 end
+
+# The release refuses a signing key that isn't the games' own (tools/build.rb), before it tags anything.
+define_method(:games_key) { KEY.n.to_i }
+check("the release signs with the games' key", signing_key(KEY.to_pem).n == KEY.n)
+refused = begin
+  signing_key(OTHER_KEY.to_pem)
+  false
+rescue SystemExit
+  true
+end
+check("and refuses any other key", refused)

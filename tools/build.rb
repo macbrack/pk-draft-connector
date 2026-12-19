@@ -9,7 +9,7 @@
 #
 # The packages are signed with UPDATE_SIGNING_KEY (an RSA private key, PEM, the release workflow's secret); --zip
 # stops without it, so no release ever ships an update the games would refuse.
-# Options: --out DIR (default dist). The zips hold exactly what a player unzips into the game's folder. The release
+# Options: --out DIR (default dist); --check-key only checks UPDATE_SIGNING_KEY (the release runs it first). The zips hold exactly what a player unzips into the game's folder. The release
 # workflow writes version.json and the CHANGELOG section (scripts/release.py), then runs the --zip build.
 require 'fileutils'
 require 'json'
@@ -109,11 +109,19 @@ def package(dir, game, version, key)
   head + "signature #{[sig].pack('m0')}\n".b + data.map { |d| "data #{[d].pack('m0')}\n" }.join.b
 end
 
-def signing_key
-  pem = ENV['UPDATE_SIGNING_KEY'].to_s
+# The release key the games check packages against: KEY_N in core/install.rb.
+def games_key
+  text = File.read(File.join(ROOT, 'core/install.rb'), encoding: 'utf-8')
+  text[/KEY_N = %w\[(.*?)\]\.join\.hex/m, 1].to_s.split.join.hex
+end
+
+# UPDATE_SIGNING_KEY, refused unless it's the private half of the games' key: a package signed by any other would be
+# refused by every game.
+def signing_key(pem = ENV['UPDATE_SIGNING_KEY'].to_s)
   abort_with('UPDATE_SIGNING_KEY is not set: the update packages must be signed') if pem.strip.empty?
   key = OpenSSL::PKey::RSA.new(pem)
   abort_with('UPDATE_SIGNING_KEY is not an RSA private key') unless key.private?
+  abort_with("UPDATE_SIGNING_KEY isn't the key the games check (KEY_N in core/install.rb)") unless key.n.to_i == games_key
   key
 rescue OpenSSL::PKey::PKeyError => e
   abort_with("UPDATE_SIGNING_KEY: #{e.message}")
@@ -140,6 +148,10 @@ if $PROGRAM_NAME == __FILE__
   args = ARGV.dup
   out = File.expand_path((i = args.index('--out')) ? args.slice!(i, 2)[1] : File.join(ROOT, 'dist'))
   zip = !args.delete('--zip').nil?
+  if args.delete('--check-key')   # the release checks the secret before it tags anything
+    signing_key
+    exit(puts('build: UPDATE_SIGNING_KEY matches the games\' key') || 0)
+  end
   abort_with("unknown arguments: #{args.join(' ')} (the version comes from version.json)") unless args.empty?
   version = zip ? release_version : 'dev'
   abort_with("version.json: not a version: #{version}") unless version.match?(/\A(\d+\.\d+\.\d+|dev)\z/)

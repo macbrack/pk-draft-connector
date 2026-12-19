@@ -54,7 +54,8 @@ and its marks; `games/rebornverse/` holds what Reborn and Rejuvenation share, as
   `version.json` and the `CHANGELOG.md` section, runs the full check, tags `vX.Y.Z` and publishes one zip per game.
   "Run workflow" on it releases whatever is waiting. Each release also carries a signed update package per game
   (`draft-connector-<game>.update`) for the title screen updater, signed with the `UPDATE_SIGNING_KEY` Actions secret
-  (an RSA private key; its public half is `KEY_N` in `core/install.rb`). A new key means a new `KEY_N`, and games on
-  the old one then update by hand once.
+  (an RSA private key, made on MacLeod's PC and never anywhere else; its public half is `KEY_N` in `core/install.rb`,
+  and the release stops before tagging if the secret isn't that key: `ruby tools/build.rb --check-key`). A new key
+  means a new `KEY_N`, and games on the old one then update by hand once.
 
 Agents and contributors: read [AGENTS.md](AGENTS.md) first.
