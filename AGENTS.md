@@ -15,7 +15,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 
 ## Layout (one owner per concept)
 - `core/hook.rb`, `DraftHook`: the one way a hook goes on a game's method (`around`): by alias, reset-safe, prepended
-  only where another mod already prepended that method. `install` puts on hooks whose class appeared later.
+  only where another mod already prepended that method. A class or method missing when the connector loads is skipped; `install` (for the tests) puts on hooks whose stand-ins appeared later.
 - `core/http.rb`, `DraftHTTP`: the only network code. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
