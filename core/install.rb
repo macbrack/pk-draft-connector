@@ -1,0 +1,312 @@
+# Updating the connector from the game itself: the title menu's "Update Draft Connector" (each game's title hook,
+# games/<game>/install.rb) downloads the newest release from the draft bot, checks it was signed by this repo's
+# release, puts its files in place and closes the game, which starts on the new version.
+#
+# Where it comes from: the bot posts each release once through the game sync webhook, as one message with a package
+# per game attached (`draft-connector-<game>.update`), and every roster message (core/roster.rb) carries an embed
+#
+#   draft-connector v1 <version> <package message id>
+#
+# naming it. The repo is private and the webhook is in every player's link file, so neither GitHub nor Discord is
+# trusted: the package is signed by the release workflow (tools/build.rb, `package`) and only a package whose
+# signature checks out against KEY, for this game and newer than this connector, is installed. Nothing on disk
+# changes otherwise.
+#
+# The newest offer read is kept in `draft_connector.txt` next to the link files, so the title menu knows of it before
+# any roster is read this session; `look` reads a roster once at start to catch a release that came out meanwhile.
+# The contract: poke-drafter docs/game-sync-spec.md, section 7.
+module DraftInstall
+  PREFIX = 'draft-connector v1 '
+  CACHE_FILE = 'draft_connector.txt'
+  PACKAGE = 'draft-connector-%s.update'
+  MAGIC = 'draft-connector-update v1'
+  # The release workflow's signing key (UPDATE_SIGNING_KEY's public half): RSA, PKCS#1 v1.5 with SHA-256.
+  KEY_N = %w[
+    C38209AF3A0C8676D73E8FC46199C7D1B0391E7FEB8BE9AD641921DE2671885ABB8D592D0C12EE083A5811205050952C
+    4BC920456CE46B7C2F94F7EC8EE2A61547A87A46EE7AA578F78919C8EB93EEBDCED22C45871738F0916B082FA1F34994
+    6FA2D6B52E365097D04CC7255E3EF0666F404129836400DF9F8309930E5E50ADC96246DFF602480C81AE42C9AE40B272
+    69169D0D474EC9D5B8C5839A9102DC0808BBADFB6DD5DF17AAD0389A28BFB8CD74D2CC01B0371914ADD3622BA8FF1D34
+    7B9311CDB35A28BE24DC2815F402DB1D4279943E26C6D811997EF496D11C067B3323D111A90F6C6053317285A42E9367
+    DD477C1EAD4888EA75393979C1C5198896011782ECD1741698813988DD2E71291216C2121DBBFD6417CADC2008AF0ED8
+    8B91C8D43ABA8E1D612E2C4B2A49EF533F35EBDAB8B70B278DE5BA90ADF8141433C89359CF73111A480A52C4E2975601
+    29D46B80A3178551FF2D5753F0214D422EDDFE6E319631470277DE97704E8490CF1AF5C0AFD45454AEEA271B8DDCEF5F
+  ].join.hex
+  KEY_E = 65_537
+  DIGEST_INFO = ['3031300d060960864801650304020105000420'].pack('H*')   # SHA-256's, RFC 8017 section 9.2
+  SAFE_PATH = %r{\A(?!/)(?![A-Za-z]:)(?:[A-Za-z0-9 _.-]+/)*[A-Za-z0-9 _.-]+\z}
+
+  @offer = nil               # [version, package message id, link code] read last, or nil
+  @thread = nil
+
+  class << self
+    attr_accessor :offer, :thread
+
+    # This game's name as the build stamped it (tools/build.rb), nil in a build without one.
+    def game
+      defined?(DRAFT_CONNECTOR_GAME) ? DRAFT_CONNECTOR_GAME : nil
+    end
+
+    # The offer in a roster message's JSON (Discord's answer), nil when it carries none.
+    def parse(body)
+      m = body.to_s.match(/"description"\s*:\s*"#{Regexp.escape(PREFIX)}(\d+\.\d+\.\d+) (\d+)"/)
+      m && [m[1], m[2]]
+    end
+
+    # A roster message was read (background thread, core/roster.rb or `look`) through the link with `code`: its
+    # offer, kept for the title menu. A message without one leaves the last (an older bot, or one between releases).
+    def read(body, code)
+      found = parse(body)
+      return if found.nil?
+      @offer = found + [code.to_s]
+      save_cache(@offer)
+    end
+
+    # The version the title menu offers, nil when there's nothing newer than this connector to install.
+    def available
+      offer = @offer || cached
+      offer && newer?(offer[0]) ? offer[0] : nil
+    end
+
+    def newer?(version)
+      have = DraftUpdate.version(DraftGame.connector_version)
+      want = DraftUpdate.version(version)
+      !have.nil? && !want.nil? && (have <=> want) == -1
+    end
+
+    # Once as the game starts (the connector loads before the title screen): read a roster message on a background
+    # thread for a release out since the last session. Never raises.
+    def look
+      link = DraftTracker.links.find { |l| l['roster'].to_s.match?(/\A\d+\z/) }
+      return if link.nil? || game.nil?
+      url = message_url(link, link['roster'])
+      code = link['code']
+      @thread = Thread.new do
+        read(DraftHTTP.get(url).to_s, code)
+      rescue StandardError
+        nil   # an exception that escapes a thread stops the game with $DEBUG on
+      end
+    rescue StandardError
+      nil
+    end
+
+    def message_url(link, id)
+      "#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}"
+    end
+
+    # The title menu's choice: asks, downloads on a background thread while a message says so, then installs and
+    # closes the game. On the game's thread; every failure is told and changes nothing.
+    def run
+      version = available
+      return say(_INTL("The Pokémon Draft Connector is up to date.")) if version.nil?
+      return unless confirm(_INTL("Update the Pokémon Draft Connector to {1}? The game closes afterwards; start it " \
+                                  "again to play on the new version.", version))
+      result = nil
+      worker = Thread.new do
+        result = begin
+          fetch(@offer || cached)
+        rescue StandardError, ScriptError
+          :download
+        end
+      end
+      wait(worker, _INTL("Downloading the Pokémon Draft Connector {1}...", version))
+      files = result
+      return say(failure(files)) unless files.is_a?(Array)
+      written = put(files)
+      return say(failure(written)) unless written == :ok
+      say(_INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.", @installed))
+      exit
+    rescue StandardError => e
+      echoln("Draft install failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      say(failure(:download))
+    end
+
+    # The package for this game, checked, as [[path, bytes], ...]; or why not (a Symbol, `failure`). Background thread.
+    def fetch(offer)
+      return :no_offer if offer.nil?
+      link = DraftTracker.links.find { |l| l['code'] == offer[2] } || DraftTracker.links.first
+      return :no_link if link.nil?
+      body = DraftHTTP.get(message_url(link, offer[1]))
+      return :download if body.nil?
+      url = attachment_url(body, format(PACKAGE, game))
+      return :no_package if url.nil?
+      text = DraftHTTP.get(url)
+      return :download if text.nil?
+      unpack(text)
+    end
+
+    # The download link of the attachment called `name` in a message's JSON, nil when it has none.
+    def attachment_url(body, name)
+      list = body[/"attachments"\s*:\s*\[(.*?)\]\s*[,}]/m, 1].to_s
+      list.scan(/\{[^{}]*\}/).each do |item|
+        next unless json_value(item, 'filename') == name
+        url = json_value(item, 'url')
+        return url if url.to_s.start_with?('https://')
+      end
+      nil
+    end
+
+    def json_value(item, key)
+      m = item.match(/"#{key}"\s*:\s*"((?:[^"\\]|\\.)*)"/)
+      m && m[1].gsub(/\\u([0-9a-fA-F]{4})/) { [$1.hex].pack('U') }.gsub(/\\(.)/, '\1')
+    end
+
+    # A package: its header lines (MAGIC, `game`, `version`, then `file <path> <size> <sha256>` per file), the
+    # header's signature (`signature <base64>`), then each file as `data <base64>` in the header's order. The files,
+    # or why not: a package that isn't signed by KEY, is for another game, isn't newer than this connector or whose
+    # files don't match the header is refused whole.
+    def unpack(text)
+      m = text.to_s.b.match(/^signature ([A-Za-z0-9+\/=]+)\n/)
+      return :bad if m.nil? || !verify(m.pre_match, m[1].unpack1('m'))
+      head, rest = m.pre_match, m.post_match
+      lines = head.force_encoding('utf-8').split("\n")
+      return :bad unless lines.shift == MAGIC
+      fields = lines.map { |l| l.split(' ', 2) }
+      return :other_game unless fields.include?(['game', game.to_s])
+      version = fields.find { |k, _| k == 'version' }&.last
+      return :not_newer unless version && newer?(version)
+      want = fields.select { |k, _| k == 'file' }.map { |_, v| v.match(/\A(.+) (\d+) ([0-9a-f]{64})\z/)&.captures }
+      data = rest.split("\n").map { |l| l.start_with?('data ') ? l[5..].unpack1('m') : nil }
+      return :bad if want.empty? || want.include?(nil) || data.length != want.length || data.include?(nil)
+      files = want.zip(data).map do |(path, size, sum), bytes|
+        return :bad unless path.match?(SAFE_PATH) && !path.split('/').include?('..')
+        return :bad unless bytes.bytesize == size.to_i && sha256(bytes).unpack1('H*') == sum
+        [path, bytes]
+      end
+      @installed = version
+      files
+    end
+
+    # Whether `sig` is KEY's RSA signature of `data` (PKCS#1 v1.5, SHA-256), worked out here so it needs no
+    # library the engine may lack.
+    def verify(data, sig)
+      k = (KEY_N.bit_length + 7) / 8
+      return false if KEY_N.zero? || sig.bytesize != k
+      s = sig.unpack1('H*').to_i(16)
+      return false if s >= KEY_N
+      em = s.pow(KEY_E, KEY_N).to_s(16).rjust(k * 2, '0')
+      t = DIGEST_INFO + sha256(data)
+      em == ("0001#{'ff' * (k - t.bytesize - 3)}00" + t.unpack1('H*'))
+    end
+
+    # SHA-256 of a String: the engine's OpenSSL or Digest when loaded (Rebornverse, after Net::HTTP), else Ruby's own.
+    def sha256(data)
+      return OpenSSL::Digest::SHA256.digest(data) if defined?(OpenSSL::Digest::SHA256)
+      return Digest::SHA256.digest(data) if defined?(Digest::SHA256)
+      Sha256.digest(data)
+    end
+
+    # The files written beside their places, then moved over them, so a failure partway leaves the old ones in place.
+    # :ok, or :write.
+    def put(files)
+      files.each do |path, bytes|
+        make_dirs(File.dirname(path))
+        File.binwrite("#{path}.draftnew", bytes)
+      end
+      files.each { |path, _| File.rename("#{path}.draftnew", path) }
+      :ok
+    rescue StandardError
+      files.each { |path, _| File.delete("#{path}.draftnew") if File.exist?("#{path}.draftnew") rescue nil }
+      :write
+    end
+
+    def make_dirs(dir)
+      return if dir == '.' || File.directory?(dir)
+      make_dirs(File.dirname(dir))
+      Dir.mkdir(dir)
+    end
+
+    def failure(why)
+      case why
+      when :no_offer, :no_link, :no_package
+        _INTL("The draft bot has no update for this game yet. Get the newest connector with /connector in Discord.")
+      when :other_game, :bad
+        _INTL("The update didn't check out, so nothing was changed. Get it with /connector in Discord instead.")
+      when :not_newer
+        _INTL("The Pokémon Draft Connector is up to date.")
+      when :write
+        _INTL("The update couldn't be written to the game folder, so nothing was changed. Get it with /connector in " \
+              "Discord instead.")
+      else
+        _INTL("The update couldn't be downloaded. Check your connection and try again.")
+      end
+    end
+
+    # The engine's message box over the title screen while `worker` runs, kept drawing so the game doesn't freeze.
+    def wait(worker, text)
+      window = Kernel.respond_to?(:pbCreateMessageWindow) ? Kernel.pbCreateMessageWindow : nil
+      Kernel.pbMessageDisplay(window, "#{text}\\wtnp[0]") if window && Kernel.respond_to?(:pbMessageDisplay)
+      while worker.alive?
+        Graphics.update
+        Input.update
+        window.update if window.respond_to?(:update)
+      end
+    ensure
+      Kernel.pbDisposeMessageWindow(window) if window && Kernel.respond_to?(:pbDisposeMessageWindow)
+    end
+
+    def say(text)
+      DraftUpdate.say(text)
+    end
+
+    def confirm(text)
+      Kernel.respond_to?(:pbConfirmMessage) ? Kernel.pbConfirmMessage(text) : pbConfirmMessage(text)
+    end
+
+    # The cache: "<version> <package message id> <link code>".
+    def cached
+      return nil unless File.exist?(CACHE_FILE)
+      v, id, code = File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split
+      DraftUpdate.version(v) && id.to_s.match?(/\A\d+\z/) ? [v, id, code.to_s] : nil
+    rescue StandardError
+      nil
+    end
+
+    def save_cache(offer)
+      return if cached == offer
+      File.write("#{CACHE_FILE}.tmp", "#{offer.join(' ')}\n")
+      File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
+    rescue StandardError
+      nil   # a read-only folder: the offer still holds for this session
+    end
+  end
+
+  # SHA-256 (FIPS 180-4) for an engine with neither OpenSSL nor Digest loaded.
+  module Sha256
+    K = %w[428a2f98 71374491 b5c0fbcf e9b5dba5 3956c25b 59f111f1 923f82a4 ab1c5ed5 d807aa98 12835b01 243185be 550c7dc3
+           72be5d74 80deb1fe 9bdc06a7 c19bf174 e49b69c1 efbe4786 0fc19dc6 240ca1cc 2de92c6f 4a7484aa 5cb0a9dc 76f988da
+           983e5152 a831c66d b00327c8 bf597fc7 c6e00bf3 d5a79147 06ca6351 14292967 27b70a85 2e1b2138 4d2c6dfc 53380d13
+           650a7354 766a0abb 81c2c92e 92722c85 a2bfe8a1 a81a664b c24b8b70 c76c51a3 d192e819 d6990624 f40e3585 106aa070
+           19a4c116 1e376c08 2748774c 34b0bcb5 391c0cb3 4ed8aa4a 5b9cca4f 682e6ff3 748f82ee 78a5636f 84c87814 8cc70208
+           90befffa a4506ceb bef9a3f7 c67178f2].map(&:hex).freeze
+    H0 = %w[6a09e667 bb67ae85 3c6ef372 a54ff53a 510e527f 9b05688c 1f83d9ab 5be0cd19].map(&:hex).freeze
+    M = 0xffffffff
+
+    def self.digest(data)
+      bytes = data.b
+      bytes += "\x80".b + ("\0".b * ((55 - bytes.bytesize) % 64)) + [bytes.bytesize * 8].pack('Q>')
+      h = H0.dup
+      bytes.unpack('N*').each_slice(16) do |chunk|
+        w = chunk.dup
+        (16...64).each do |i|
+          s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3)
+          s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10)
+          w << ((w[i - 16] + s0 + w[i - 7] + s1) & M)
+        end
+        a, b, c, d, e, f, g, hh = h
+        64.times do |i|
+          t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) & M
+          t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) & M
+          hh, g, f, e, d, c, b, a = g, f, e, (d + t1) & M, c, b, a, (t1 + t2) & M
+        end
+        h = h.zip([a, b, c, d, e, f, g, hh]).map { |x, y| (x + y) & M }
+      end
+      h.pack('N*')
+    end
+
+    def self.rotr(x, n)
+      ((x >> n) | (x << (32 - n))) & M
+    end
+  end
+end
+
+DraftInstall.look

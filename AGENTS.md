@@ -24,6 +24,11 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 - `core/update.rb`, `DraftUpdate`: a draft's required connector version, read beside the roster (an embed on the
   same message), kept in `draft_update.txt`; tells the player on a quiet overworld and, past the time the bot gives,
   keeps their Pokemon out of battles (`DraftRoster.keeping?`, `battles?`, which every game's `battle.rb` asks).
+- `core/install.rb`, `DraftInstall`: updating from the title menu. The offer a roster message carries (an embed beside
+  the requirement), kept in `draft_connector.txt`; the release's signed package for this game, fetched from the bot's
+  release message and refused unless its signature (`KEY_N`, the `UPDATE_SIGNING_KEY` secret's public half), game,
+  version and every file check out; installing it and closing the game. Each game's `install.rb` adds the menu entry
+  (Rebornverse: `games/rebornverse/install.rb`; Tectonic not yet). Packages are built and signed by `tools/build.rb`.
 - `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every

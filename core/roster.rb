@@ -62,6 +62,7 @@ module DraftRoster
           @bits = bits
           save_cache(id, text)
           DraftUpdate.read(id, body)   # the draft's required connector, beside the roster (core/update.rb)
+          DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
           @next_read = now + READ_EVERY
         end
       end
