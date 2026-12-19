@@ -110,7 +110,7 @@ module DraftTracker
       return unless DraftGame.ready? && DraftUpdate.quiet?
       id = DraftGame.player_id
       return if id.nil? || link
-      claims = @session_claims.merge(read_claims)
+      claims = @session_claims.merge(read_claims(links))
       codes = links.map { |l| l['code'] }.reject { |c| claims.key?(c) || @told_unclaimed[c] }
       return if codes.empty?
       codes.each { |c| @told_unclaimed[c] = true }
@@ -162,7 +162,7 @@ module DraftTracker
     # a new draft); never another trainer's in its own draft, which is someone else's on a shared PC. A link it
     # moved from stays claimed, so no other save picks it up. Claims of links whose files are gone are dropped.
     def claim(id, links, take = false)
-      claims = @session_claims.merge(read_claims).select { |code, _| links.any? { |l| l['code'] == code } }
+      claims = @session_claims.merge(read_claims(links)).select { |code, _| links.any? { |l| l['code'] == code } }
       mine = links.select { |l| claims[l['code']] == id }.max_by { |l| l['mtime'].to_f }
       return mine unless take
       draft = ->(l) { l['draft'] || 'live' }
@@ -172,7 +172,7 @@ module DraftTracker
       return mine if fresh.nil?
       claims[fresh['code']] = id
       @session_claims[fresh['code']] = id
-      write_claims(claims)
+      write_claims(claims, links)
       fresh
     end
 
@@ -185,19 +185,31 @@ module DraftTracker
       nil   # removed between the listing and the read, or not text (a broken download): skipped, never a fault
     end
 
-    def read_claims
+    # The claims on disk that hold: a line is "<code> <trainer ID> <signature>", signed with that link's secret
+    # (DraftRoster.sign), so a line edited by hand, one from before signing or one of a link that's gone is ignored
+    # (the player's next save claims again).
+    def read_claims(links)
       return {} unless File.exist?(CLAIMS_FILE)
-      File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length == 2 && l[1].match?(/\A\d+\z/) }
-          .to_h { |code, id| [code, id.to_i] }
+      File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length == 3 && l[1].match?(/\A\d+\z/) }
+          .select { |code, id, sig| (link = links.find { |l| l['code'] == code }) && sig == claim_sig(link, code, id) }
+          .to_h { |code, id, _| [code, id.to_i] }
     rescue StandardError
       {}   # unreadable: claims start again, and the next save claims afresh
     end
 
-    def write_claims(claims)
-      File.write("#{CLAIMS_FILE}.tmp", claims.map { |code, id| "#{code} #{id}\n" }.join)
+    def write_claims(claims, links)
+      lines = claims.filter_map do |code, id|
+        link = links.find { |l| l['code'] == code }
+        "#{code} #{id} #{claim_sig(link, code, id)}\n" if link
+      end
+      File.write("#{CLAIMS_FILE}.tmp", lines.join)
       File.rename("#{CLAIMS_FILE}.tmp", CLAIMS_FILE)
     rescue SystemCallError
       nil   # a read-only folder: the claim holds for this session
+    end
+
+    def claim_sig(link, code, id)
+      DraftRoster.sign(link, "claim:#{code}", id.to_s)
     end
 
     def mtime(file)
