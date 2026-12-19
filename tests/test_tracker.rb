@@ -254,6 +254,7 @@ looks = 0
 T.singleton_class.send(:alias_method, :__look, :look)
 T.singleton_class.send(:define_method, :look) { |*a| looks += 1 }
 class Scene_Map; def update; @ran = (@ran || 0) + 1; end; attr_reader :ran; end
+DraftHook.install
 scene = Scene_Map.new
 (T::CHECK_EVERY * 2).times { scene.update }
 check("Scene_Map#update runs and looks every #{T::CHECK_EVERY} frames", scene.ran == T::CHECK_EVERY * 2 && looks == 2)
@@ -268,4 +269,19 @@ check("a tracker fault switches it off instead of stopping the game", T.off && l
 
 # Saving claims the link (Scripts/SaveLoad.rb: the top-level pbSave, true once the file is written).
 def pbSave(safesave = false) $save_works end
+DraftHook.install
 check_save_claims("A Rejuvenation save") { |works| $save_works = works; pbSave }
+
+# An F12 reset loads the connector again in the same Ruby (mkxp-z runs every script again): the playthrough keeps
+# its link, read from the same files, and a claim held only in memory (a folder it can't write) is this session's.
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    File.write('draft_link-aby.json', '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "f12"}')
+    T.define_singleton_method(:write_claims) { |_| nil }   # a read-only folder
+    T.saved
+    check("before the reset the save holds the link", T.link && T.link['code'] == 'f12')
+    draft_test_load_script(REJUV_SCRIPT)
+    T.define_singleton_method(:write_claims) { |_| nil }
+    check("after an F12 reset the same playthrough still has it", T.link && T.link['code'] == 'f12')
+  end
+end

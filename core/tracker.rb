@@ -38,7 +38,9 @@ module DraftTracker
   @last_post = 0
   @thread = nil
   @link = nil
-  @session_claims = {}       # claims taken this session, kept for when draft_claims.txt can't be written
+  @link_stamp = nil          # what `link` was last worked out from (cleared with it: an F12 reset loads this again)
+  @session_claims ||= {}     # claims taken this session, kept for when draft_claims.txt can't be written (and over
+                             # an F12 reset, which loads this file again but is the same session)
   @urgent = false            # post at the first chance, without waiting for things to hold still (DraftTracker.now)
 
   class << self
@@ -241,15 +243,9 @@ module DraftTracker
       end
     end
   end
-
-  module SceneHook
-    def update
-      super
-      DraftTracker.tick
-    end
-  end
 end
 
-class Scene_Map
-  prepend DraftTracker::SceneHook
+DraftHook.around('Scene_Map', :update, :tracker) do |game|
+  game.call
+  DraftTracker.tick
 end

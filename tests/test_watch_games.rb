@@ -27,6 +27,20 @@ if ARGV[0] == 'rejuvenation'
   check("Rejuvenation: Intense", DraftGame.fair_settings['difficulty'] == 'Intense')
   check("Rejuvenation: the game's version is GAME_VERSION",
         (Object.const_set(:GAME_VERSION, '13.5.0') && DraftGame.game_version) == '13.5.0')
+
+  # Rejuvenation keeps each side of a battle as a list of parties (PokemonBossBattle.rb: @party2[0] is the foe's).
+  Foe = Struct.new(:species)
+  class PokeBattle_Battle
+    def initialize(party2, opponent = nil) @party1, @party2, @opponent = [[]], party2, opponent end
+    def pbStartBattle(canlose = false) :fought end
+  end
+  DraftHook.install
+  wild = PokeBattle_Battle.new([[Foe.new(:RATTATA)]])
+  check("Rejuvenation: a wild battle starts and names its Pokemon from the foe's party",
+        wild.pbStartBattle == :fought && DraftGame.opponent_of(wild) == 'wild RATTATA')
+  check("Rejuvenation: an empty foe side is just 'wild'", DraftGame.opponent_of(PokeBattle_Battle.new([[]])) == 'wild')
+  DraftGame.define_singleton_method(:opponent_of) { |_| raise 'boom' }
+  check("Rejuvenation: whatever fair play can't read, the battle still starts", wild.pbStartBattle == :fought)
   exit
 elsif ARGV[0] == 'tectonic'
   require_relative 'support/tectonic'
@@ -40,6 +54,7 @@ elsif ARGV[0] == 'tectonic'
     end
     def egg?; false; end
   end
+  DraftHook.install
   module GameData
     class Species
       def self.try_get(sym) Struct.new(:id_number).new(sym.to_s.length) end
@@ -49,12 +64,14 @@ elsif ARGV[0] == 'tectonic'
     def initialize(keys) @keys = keys end
     def getCommand(index) @keys[index] end
   end
+  DraftHook.install
   def pbDebugMenu(show_all = true)
     $Trainer.party << Pokemon.new(:MEW, 50) if CommandMenuList.new(%w[addpokemon]).getCommand(0) == 'addpokemon'
   end
   module PokemonDebugMixin
     def pbPokemonDebug(pkmn, pkmnid, heldpoke = nil, settingUpBattle = false) pkmn.level = 100 end
   end
+  DraftHook.install
   class PokemonPartyScreen; include PokemonDebugMixin; end
   def pbStartTrade(pokemonIndex, newpoke, nickname, trainerName, trainerClass = :X, heldItem: nil)
     $held_item = heldItem
@@ -68,8 +85,8 @@ elsif ARGV[0] == 'tectonic'
   $PokemonGlobal = Struct.new(:day_care).new(nil)
   $game_system = Struct.new(:save_count).new(1)
 
-  # The plugin loads before these stand-ins exist, so the hooks that go on Game and CableClub are put on as the game
-  # itself would have them in place first.
+  # The plugin loads before these stand-ins exist, so the hooks that go on Game and CableClub are put on now, as the
+  # game would have had them in place first.
   module Game
     def self.save(save_file = nil, safe: false) $game_system.save_count += 1; true end
     def self.load(save_data) true end
@@ -77,8 +94,7 @@ elsif ARGV[0] == 'tectonic'
   module CableClub
     def self.do_trade(index, you, your_pkmn) $Trainer.party[index] = your_pkmn end
   end
-  Game.singleton_class.prepend(DraftWatch::SaveHook)
-  CableClub.singleton_class.prepend(DraftWatch::CableTradeHook)
+  DraftHook.install
 
   link = { 'trainer' => 'Aby', 'code' => 'x' }
   look = -> { W.look(link, DraftGame.held) }
@@ -131,6 +147,7 @@ elsif ARGV[0] == 'tectonic'
     def initialize(opponent) @opponent = opponent end
     def pbStartBattle; @decision = 1; end
   end
+  DraftHook.install
   badges = []
   $Trainer.define_singleton_method(:badges) { badges }
   PokeBattle_Battle.new([Struct.new(:full_name).new('Leader Helena')]).pbStartBattle

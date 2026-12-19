@@ -29,6 +29,7 @@ class PokeBattle_Pokemon
   end
   def isEgg?; @eggsteps > 0; end
 end
+DraftHook.install
 Mon = PokeBattle_Pokemon
 rat, raticate, pika, egg = Mon.new(:RATTATA, 19), Mon.new(:RATICATE, 20, form: 1), Mon.new(:PIKACHU, 25), Mon.new(:RATTATA, 19, egg: true)
 boxed = Mon.new(:SPRIGATITO, 906)
@@ -107,6 +108,7 @@ class PokeBattle_Battle
     @decision = 1
   end
 end
+DraftHook.install
 
 R.bits = roster([19, 20])   # Rattata's family
 partner = Mon.new(:PIKACHU, 25)
@@ -201,6 +203,7 @@ class PokemonBoxIcon   # Storage.rb: a fresh two-frame bitmap per icon (pbPokemo
   attr_accessor :bitmap
   def initialize(pokemon, viewport = nil) @bitmap = pokemon ? Bmp.new(128, 64) : nil end
 end
+DraftHook.install
 R.bits = roster([19, 20, 906])
 icon = ->(mon) { $drawn.clear; PokemonBoxIcon.new(mon); $drawn.dup }
 drawn = icon.(rat)
@@ -217,6 +220,7 @@ class PokemonSummaryScene   # Summary.rb: every page with the shiny star redraws
     define_method(m) { |_pokemon| $drawn << m }
   end
 end
+DraftHook.install
 pages = %i[drawPageOne drawPageTwo drawPageThree drawPageFour drawPageFive drawAbilPage drawZMovePage]
 summary = ->(mon, page) { $drawn.clear; PokemonSummaryScene.new.send(page, mon); $drawn.dup }
 check("every summary page draws the badge under the shiny star, after the page",
@@ -257,6 +261,7 @@ class PokemonDataBox
   def initialize(battler) @battler, @spritebaseX, @spritebaseY, @bitmap = battler, 16, 0, :box end
   def refresh(loopstop = false) $drawn << :base end
 end
+DraftHook.install
 box = ->(battler) { $drawn.clear; PokemonDataBox.new(battler).refresh; $drawn.dup }
 wild, trainer = Fight.new(nil, false), Fight.new(:trainer, false)
 check("a wild drafted foe gets the DRAFTED banner just under its HP bar",
@@ -294,7 +299,8 @@ class EnumOption   # Options.rb
   attr_reader :name, :values, :get, :set, :description
   def initialize(name, values, get, set, description = '') @name, @values, @get, @set, @description = name, values, get, set, description end
 end
-# AllGen's Split Mega mod aliases initOptions over ours; that used to recurse forever.
+# A mod loaded after the connector aliases initOptions over ours (as AllGen's Split Mega mod would on a reset);
+# that used to recurse forever.
 class PokemonOptionScene
   alias_method :split_mega_old_initOptions, :initOptions
   def initOptions; split_mega_old_initOptions; end
@@ -320,4 +326,46 @@ check("without a draft in force the option isn't there", PokemonOptionScene.new.
 
 # Saving claims the link (the top-level pbSave, true once the file is written; AllGen keeps it).
 def pbSave(safesave = false) $save_works end
+DraftHook.install
 check_save_claims("A Reborn save") { |works| $save_works = works; pbSave }
+
+# An F12 reset: mkxp-z runs every script again in the same Ruby. The base scripts define the summary pages and the
+# Options list afresh, AllGen's mods wrap them again by plain alias (Battle_GmaxMove.rb drawPageFive and
+# drawZMovePage, Split Mega's initOptions), then the connector loads again. Prepended hooks used to make each of
+# those aliases recurse forever (stack level too deep) the first time the page or the Options opened.
+class PokemonSummaryScene
+  %i[drawPageOne drawPageTwo drawPageThree drawPageFour drawPageFive drawAbilPage drawZMovePage].each do |m|
+    define_method(m) { |_pokemon| $drawn << m }
+  end
+  alias __gmax_drawPageFive drawPageFive
+  def drawPageFive(pokemon) __gmax_drawPageFive(pokemon); $drawn << :gmax_button end
+  alias __gmax_drawZMovePage drawZMovePage
+  def drawZMovePage(pokemon) __gmax_drawZMovePage(pokemon) end
+end
+class PokemonOptionScene
+  def initOptions; [:autorunning]; end
+  alias splitgmax_orig_initOptions initOptions
+  def initOptions; splitgmax_orig_initOptions + [:split_mega]; end
+end
+load REBORN_SCRIPT
+R.bits = roster([19])
+pages_ok = begin
+  summary.(rat, :drawPageFive) == [:drawPageFive, :gmax_button, [:overlay, DraftMarks::BADGE, 4, 158]] &&
+    summary.(rat, :drawZMovePage) == [:drawZMovePage, [:overlay, DraftMarks::BADGE, 4, 158]] &&
+    summary.(rat, :drawPageOne) == [:drawPageOne, [:overlay, DraftMarks::BADGE, 4, 158]]
+rescue SystemStackError
+  false
+end
+check("after an F12 reset the summary pages AllGen wraps still open, the badge drawn once", pages_ok)
+options = begin
+  PokemonOptionScene.new.initOptions
+rescue SystemStackError
+  []
+end
+check("after an F12 reset the Options open with Split Mega's entry and Draft Checks once",
+      options[0, 2] == [:autorunning, :split_mega] && options.count { |o| o.respond_to?(:name) && o.name == 'Draft Checks' } == 1)
+load REBORN_SCRIPT
+R.bits = roster([19])   # read again from its cache on the next map frame
+check("a second reset that defines nothing again leaves each hook on once",
+      summary.(rat, :drawPageTwo) == [:drawPageTwo, [:overlay, DraftMarks::BADGE, 4, 158]] &&
+      PokemonOptionScene.new.initOptions.count { |o| o.respond_to?(:name) && o.name == 'Draft Checks' } == 1)

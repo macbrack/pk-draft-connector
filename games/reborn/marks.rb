@@ -33,73 +33,44 @@ module DraftMarks
       pbDrawImagePositions(bitmap, spots)
     end
   end
+end
 
-  module BoxIconHook
-    def initialize(pokemon, viewport = nil)
-      super
-      pic = bitmap && DraftMarks.mark_for(pokemon)
-      DraftMarks.stamp_icon(bitmap, pic) if pic
-    end
-  end
+DraftHook.around('PokemonBoxIcon', :initialize, :marks) do |game, pokemon, viewport = nil|
+  game.call(pokemon, viewport)
+  pic = bitmap && DraftMarks.mark_for(pokemon)
+  DraftMarks.stamp_icon(bitmap, pic) if pic
+end
 
-  # Each summary page that draws the shiny star clears the overlay and draws itself whole; the mark goes on after.
-  module SummaryHook
-    %i[drawPageOne drawPageTwo drawPageThree drawPageFour drawPageFive drawAbilPage drawZMovePage].each do |page|
-      define_method(page) do |pokemon, *args|
-        ret = super(pokemon, *args)
-        pic = DraftMarks.mark_for(pokemon)
-        pbDrawImagePositions(@sprites['overlay'].bitmap, [[pic, *SUMMARY_BADGE, 0, 0, -1, -1]]) if pic
-        ret
-      end
-    end
-  end
-
-  # Runs on every HP animation frame: the checks are a few method calls and a bit lookup, and never raise.
-  module DataBoxHook
-    def refresh(loopstop = false)
-      super
-      return if @battler.pokemon.nil?
-      shown = @battler.effects[:Illusion] || @battler
-      pic = DraftMarks.banner_for(@battler, shown)
-      return unless pic
-      # The HP bar is HPGAUGE_X across from the box's text origin and 6 px tall: the banner sits just under it.
-      spot = [pic, @spritebaseX + PBScene::HPGAUGE_X, @spritebaseY + PBScene::HPGAUGE_Y + 6, 0, 0, -1, -1]
-      pbDrawImagePositions(bitmap, [spot])
-    end
-  end
-
-  # Wrapped by alias, not prepend: AllGen's "Split Mega and Gigantamax" mod aliases initOptions itself, and an alias
-  # taken over a prepended hook finds the hook, which calls back into that mod: endless recursion (stack level too deep).
-  module OptionsHook
-    def draft_initOptions
-      options = draft_original_initOptions
-      return options unless $PokemonGlobal && DraftRoster.in_force?
-      options << EnumOption.new(
-        _INTL('Draft Checks'), [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
-        proc { DraftMarks::STYLES.index(DraftMarks.style) },
-        proc { |value| DraftMarks.style = DraftMarks::STYLES[value] },
-        _INTL(DraftMarks::OPTION_HELP)
-      )
-    end
+# Each summary page that draws the shiny star clears the overlay and draws itself whole; the mark goes on after.
+%i[drawPageOne drawPageTwo drawPageThree drawPageFour drawPageFive drawAbilPage drawZMovePage].each do |page|
+  DraftHook.around('PokemonSummaryScene', page, :marks) do |game, pokemon, *args|
+    ret = game.call(pokemon, *args)
+    pic = DraftMarks.mark_for(pokemon)
+    pbDrawImagePositions(@sprites['overlay'].bitmap, [[pic, *DraftMarks::SUMMARY_BADGE, 0, 0, -1, -1]]) if pic
+    ret
   end
 end
 
-class PokemonBoxIcon
-  prepend DraftMarks::BoxIconHook
+# Runs on every HP animation frame: the checks are a few method calls and a bit lookup, and never raise.
+DraftHook.around('PokemonDataBox', :refresh, :marks) do |game, loopstop = false|
+  game.call(loopstop)
+  return if @battler.pokemon.nil?
+  shown = @battler.effects[:Illusion] || @battler
+  pic = DraftMarks.banner_for(@battler, shown)
+  return unless pic
+  # The HP bar is HPGAUGE_X across from the box's text origin and 6 px tall: the banner sits just under it.
+  spot = [pic, @spritebaseX + PBScene::HPGAUGE_X, @spritebaseY + PBScene::HPGAUGE_Y + 6, 0, 0, -1, -1]
+  pbDrawImagePositions(bitmap, [spot])
 end
 
-class PokemonSummaryScene
-  prepend DraftMarks::SummaryHook
-end
-
-class PokemonDataBox
-  prepend DraftMarks::DataBoxHook
-end
-
-class PokemonOptionScene
-  include DraftMarks::OptionsHook
-  if method_defined?(:initOptions) && !method_defined?(:draft_original_initOptions)
-    alias_method :draft_original_initOptions, :initOptions
-    alias_method :initOptions, :draft_initOptions
-  end
+# The Options screen, after the game's and its mods' own entries.
+DraftHook.around('PokemonOptionScene', :initOptions, :marks) do |game|
+  options = game.call
+  return options unless $PokemonGlobal && DraftRoster.in_force?
+  options << EnumOption.new(
+    _INTL('Draft Checks'), [_INTL('Checks'), _INTL('Red X'), _INTL('Both'), _INTL('Hide')],
+    proc { DraftMarks::STYLES.index(DraftMarks.style) },
+    proc { |value| DraftMarks.style = DraftMarks::STYLES[value] },
+    _INTL(DraftMarks::OPTION_HELP)
+  )
 end

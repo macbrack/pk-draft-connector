@@ -11,8 +11,8 @@ check("it holds each source once, in the listed order",
       spec[:sources].map { |s| script.index("# ---- #{s} ----\n") }.then { |at| at.all? && at == at.sort })
 check("its header names the version and says where to edit", script.start_with?("# Pokemon Draft Connector test ") &&
       script.include?('edit the sources there, never this file'))
-check("the build loaded into the game's script loader without an error", defined?(DraftTracker::SceneHook) &&
-      defined?(DraftRoster::BattleHook) && defined?(DraftMarks::DataBoxHook))
+check("the build loaded into the game's script loader without an error", defined?(DraftHook) &&
+      defined?(DraftTracker) && defined?(DraftRoster) && defined?(DraftMarks) && defined?(DraftWatch))
 listed = GAMES.values.flat_map { |g| g[:sources] }
 sources = Dir.chdir(root) { Dir['{core,games}/**/*.rb'] }
 check("every source file is in some game's build", (sources - listed).empty?, (sources - listed).inspect)

@@ -124,11 +124,11 @@ module DraftUpdate
     # The cache: one "<roster message id> <version> <block at>" line per roster read last.
     def cached
       return {} unless File.exist?(CACHE_FILE)
-      File.read(CACHE_FILE).split("\n").map(&:split)
+      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").map(&:split)
           .select { |id, v, at| id.to_s.match?(/\A\d+\z/) && version(v) && at.to_s.match?(/\A\d+\z/) }
           .map { |id, v, at| [id, [v, at.to_i]] }.to_h
-    rescue SystemCallError
-      {}
+    rescue StandardError
+      {}   # unreadable: read again from Discord (a damaged byte is dropped above)
     end
 
     def save_cache(roster_id, need)
@@ -143,15 +143,9 @@ module DraftUpdate
       nil   # a read-only folder: the requirement still holds for this session
     end
   end
-
-  module SceneHook
-    def update
-      super
-      DraftUpdate.tick
-    end
-  end
 end
 
-class Scene_Map
-  prepend DraftUpdate::SceneHook
+DraftHook.around('Scene_Map', :update, :update) do |game|
+  game.call
+  DraftUpdate.tick
 end

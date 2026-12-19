@@ -75,30 +75,26 @@ module DraftRoster
       party.compact.none? { |p| p.hp > 0 && !p.isEgg? && !p.unusable }
     end
   end
+end
 
-  module BattleHook
-    def pbStartBattle(canlose = false)
-      party = @party1.is_a?(Array) ? @party1[0] : nil   # [the player's party, a partner's]
-      marked = DraftRoster.block(party)
-      if DraftRoster.nobody_left?(party, marked)
-        Kernel.pbMessage(DraftRoster.nobody_message)
-        return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
-      end
-      super
-    ensure
-      DraftRoster.unblock(marked) if marked
-      DraftUpdate.battled
+DraftHook.around('PokeBattle_Battle', :pbStartBattle, :roster) do |game, canlose = false|
+  begin
+    party = @party1.is_a?(Array) ? @party1[0] : nil   # [the player's party, a partner's]
+    marked = DraftRoster.block(party)
+    if DraftRoster.nobody_left?(party, marked)
+      Kernel.pbMessage(DraftRoster.nobody_message)
+      return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
     end
-
-    # The engine picks who to send out first by this, which (unlike switching) doesn't look at the flag.
-    def pbFindNextUnfainted(party, start = 0)
-      i = super
-      i = super(party, i + 1) while i >= 0 && party[i].unusable
-      i
-    end
+    game.call(canlose)
+  ensure
+    DraftRoster.unblock(marked) if marked
+    DraftUpdate.battled
   end
 end
 
-class PokeBattle_Battle
-  prepend DraftRoster::BattleHook
+# The engine picks who to send out first by this, which (unlike switching) doesn't look at the flag.
+DraftHook.around('PokeBattle_Battle', :pbFindNextUnfainted, :roster) do |game, party, start = 0, *rest|
+  i = game.call(party, start, *rest)
+  i = game.call(party, i + 1, *rest) while i >= 0 && party[i].unusable
+  i
 end

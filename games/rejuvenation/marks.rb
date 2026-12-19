@@ -35,47 +35,39 @@ module DraftMarks
       pbDrawImagePositions(bitmap, spots)
     end
   end
+end
 
-  module BoxIconHook
-    def initialize(pokemon, viewport = nil)
-      super
-      pic = bitmap && DraftMarks.mark_for(pokemon)
-      DraftMarks.stamp_icon(bitmap, pic) if pic
-    end
-  end
+DraftHook.around('PokemonBoxIcon', :initialize, :marks) do |game, pokemon, viewport = nil|
+  game.call(pokemon, viewport)
+  pic = bitmap && DraftMarks.mark_for(pokemon)
+  DraftMarks.stamp_icon(bitmap, pic) if pic
+end
 
-  # Every summary page adds its status icons through this.
-  module SummaryHook
-    def pbAddStatus(imagepos)
-      super
-      pic = DraftMarks.mark_for(@pokemon)
-      imagepos.push([pic, *SUMMARY_BADGE, 0, 0, -1, -1]) if pic
-    end
-  end
+# Every summary page adds its status icons through this.
+DraftHook.around('PokemonSummaryScene', :pbAddStatus, :marks) do |game, imagepos|
+  game.call(imagepos)
+  pic = DraftMarks.mark_for(@pokemon)
+  imagepos.push([pic, *DraftMarks::SUMMARY_BADGE, 0, 0, -1, -1]) if pic
+end
 
-  # Runs on every HP animation frame: the checks are a few method calls and a bit lookup, and never raise.
-  module DataBoxHook
-    def refresh(loopstop = false)
-      super
-      return if @battler.pokemon.nil?
-      shown = @battler.effects[:Illusion] || @battler.effects[:clearDisguise] || @battler
-      pic = DraftMarks.banner_for(@battler, shown)
-      return unless pic
-      x = @spritebaseX - 12 + (@doublebattle ? 8 : 0) + BANNER_X   # the text origin refresh uses for a foe
-      y = BANNER_Y[@doublebattle ? :double : :single]
-      pbDrawImagePositions(bitmap, [[pic, x, y, 0, 0, -1, -1]])
-    end
-  end
+# Runs on every HP animation frame: the checks are a few method calls and a bit lookup, and never raise.
+DraftHook.around('PokemonDataBox', :refresh, :marks) do |game, loopstop = false|
+  game.call(loopstop)
+  return if @battler.pokemon.nil?
+  shown = @battler.effects[:Illusion] || @battler.effects[:clearDisguise] || @battler
+  pic = DraftMarks.banner_for(@battler, shown)
+  return unless pic
+  x = @spritebaseX - 12 + (@doublebattle ? 8 : 0) + DraftMarks::BANNER_X   # the text origin refresh uses for a foe
+  y = DraftMarks::BANNER_Y[@doublebattle ? :double : :single]
+  pbDrawImagePositions(bitmap, [[pic, x, y, 0, 0, -1, -1]])
+end
 
-  # A boss's own bar (PokemonBossBattle.rb).
-  module BossBoxHook
-    def refresh
-      super
-      return if @battler.pokemon.nil?
-      pic = DraftMarks.banner_for(@battler, @battler)
-      pbDrawImagePositions(bitmap, [[pic, *BOSS_BANNER, 0, 0, -1, -1]]) if pic
-    end
-  end
+# A boss's own bar (PokemonBossBattle.rb).
+DraftHook.around('BossPokemonDataBox', :refresh, :marks) do |game|
+  game.call
+  return if @battler.pokemon.nil?
+  pic = DraftMarks.banner_for(@battler, @battler)
+  pbDrawImagePositions(bitmap, [[pic, *DraftMarks::BOSS_BANNER, 0, 0, -1, -1]]) if pic
 end
 
 # In the PC box's own menu (Storage_Registry.rb), after Set Default. Only while the draft is in force, since that's
@@ -100,18 +92,3 @@ MenuHandlers.add(:box_commands_menu, :draft_checks,
   }
 )
 
-class PokemonBoxIcon
-  prepend DraftMarks::BoxIconHook
-end
-
-class PokemonSummaryScene
-  prepend DraftMarks::SummaryHook
-end
-
-class PokemonDataBox
-  prepend DraftMarks::DataBoxHook
-end
-
-class BossPokemonDataBox
-  prepend DraftMarks::BossBoxHook
-end

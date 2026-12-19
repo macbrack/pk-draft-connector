@@ -59,6 +59,7 @@ class PokeBattle_Battle
     -1
   end
 end
+DraftHook.install
 
 R.bits = nil   # no roster yet: only the update keeps anyone out
 pika, rat = Mon.new(25, 30, false), Mon.new(19, 20, false)

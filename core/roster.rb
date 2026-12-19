@@ -122,11 +122,13 @@ module DraftRoster
     end
 
     # The cache: an "<roster message id>" line, then its content, for the CACHE_KEEP rosters read last (one per link
-    # file in use: several saves can each have their own).
+    # file in use: several saves can each have their own). It's only a copy of what Discord holds, so a damaged or
+    # edited file (a byte that isn't UTF-8) never stops the roster: what can't be read is read again from Discord.
     def cached
       return {} unless File.exist?(CACHE_FILE)
-      File.read(CACHE_FILE).split("\n").each_slice(2).select { |id, text| id.to_s.match?(/\A\d+\z/) && text }.to_h
-    rescue SystemCallError
+      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").each_slice(2)
+          .select { |id, text| id.to_s.match?(/\A\d+\z/) && text }.to_h
+    rescue StandardError
       {}
     end
 
@@ -142,15 +144,9 @@ module DraftRoster
       nil   # a read-only folder: the roster still holds for this session
     end
   end
-
-  module SceneHook
-    def update
-      super
-      DraftRoster.tick
-    end
-  end
 end
 
-class Scene_Map
-  prepend DraftRoster::SceneHook
+DraftHook.around('Scene_Map', :update, :roster) do |game|
+  game.call
+  DraftRoster.tick
 end

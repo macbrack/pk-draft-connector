@@ -54,34 +54,24 @@ module DraftGame
   end
 end
 
-module DraftWatch
-  # An online trade with another player (Scripts/Online/Trade.rb): the Pokemon received comes from their game, so it's
-  # stamped with who it came from before it joins the party.
-  module OnlineTradeHook
-    def execute_trade(*args)
-      got = @theirchosen
-      gave = $Trainer.party[@index - 1]
-      DraftWatch.guard do
-        got.instance_variable_set(:@draft_from, ['online', @username.to_s]) if got
-        DraftWatch.traded(gave, got, @username, true)
-      end
-      super
-    end
+# An online trade with another player (Scripts/Online/Trade.rb): the Pokemon received comes from their game, so it's
+# stamped with who it came from before it joins the party.
+DraftHook.around('Scene_Trade', :execute_trade, :watch) do |game, *args|
+  DraftWatch.guard do
+    got = @theirchosen
+    got.instance_variable_set(:@draft_from, ['online', @username.to_s]) if got
+    DraftWatch.traded($Trainer.party[@index - 1], got, @username, true)
   end
-
-  # The Shift style's free switch (Battle.rb, pbSwitch; AllGen's patch/Mods/Battle.rb the same): as the foe is
-  # about to send in its next Pokemon, the player is asked whether to change theirs, and picks one through
-  # pbSwitchPlayer(0, true, true). That's its only call that's both lax and cancellable for the player's own
-  # Pokemon: a forced replacement can't be cancelled and a switch on the player's turn isn't lax. A cancelled pick
-  # (-1) switches nothing.
-  module FreeSwitchHook
-    def pbSwitchPlayer(index, lax, cancancel)
-      chosen = super
-      DraftWatch.free_switch if index == 0 && lax && cancancel && @shiftStyle && chosen.is_a?(Integer) && chosen >= 0
-      chosen
-    end
-  end
+  game.call(*args)
 end
 
-Scene_Trade.prepend(DraftWatch::OnlineTradeHook) if defined?(Scene_Trade)
-PokeBattle_Battle.prepend(DraftWatch::FreeSwitchHook)
+# The Shift style's free switch (Battle.rb, pbSwitch; AllGen's patch/Mods/Battle.rb the same): as the foe is
+# about to send in its next Pokemon, the player is asked whether to change theirs, and picks one through
+# pbSwitchPlayer(0, true, true). That's its only call that's both lax and cancellable for the player's own
+# Pokemon: a forced replacement can't be cancelled and a switch on the player's turn isn't lax. A cancelled pick
+# (-1) switches nothing.
+DraftHook.around('PokeBattle_Battle', :pbSwitchPlayer, :watch) do |game, index, lax, cancancel|
+  chosen = game.call(index, lax, cancancel)
+  DraftWatch.free_switch if index == 0 && lax && cancancel && @shiftStyle && chosen.is_a?(Integer) && chosen >= 0
+  chosen
+end

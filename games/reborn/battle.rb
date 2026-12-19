@@ -63,52 +63,48 @@ module DraftRoster
       !marked.empty? && $Trainer.party.compact.none? { |p| p.hp > 0 && !p.isEgg? && !p.draft_blocked }
     end
   end
+end
 
-  module BattleHook
-    def pbStartBattle(canlose = false)
-      @draft_marked = DraftRoster.online?(self) ? [] : DraftRoster.block(@party1)
-      if DraftRoster.nobody_left?(@draft_marked)
-        Kernel.pbMessage(DraftRoster.nobody_message)
-        return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
-      end
-      super
-    ensure
-      DraftRoster.unblock(@draft_marked) if @draft_marked
-      DraftUpdate.battled
-      @draft_marked = nil
+DraftHook.around('PokeBattle_Battle', :pbStartBattle, :roster) do |game, canlose = false|
+  begin
+    @draft_marked = DraftRoster.online?(self) ? [] : DraftRoster.block(@party1)
+    if DraftRoster.nobody_left?(@draft_marked)
+      Kernel.pbMessage(DraftRoster.nobody_message)
+      return @decision = 2   # a loss: the caller blacks the player out unless the battle can be lost
     end
-
-    # How many in a party can fight, which "all fainted" (pbAllFainted?, pbJudge) asks: marked ones can't. Asked
-    # every turn, so a battle with nothing marked goes straight to the game's own count.
-    def pbPokemonCount(party)
-      return super if @draft_marked.nil? || @draft_marked.empty?
-      super(party.reject { |p| p && p.draft_blocked })
-    end
-
-    # Who to send out first. The engine picks by this, which doesn't ask pbCanSwitchLax?.
-    def pbFindNextUnfainted(party, start, finish = -1)
-      i = super
-      i = super(party, i + 1, finish) while i >= 0 && party[i].draft_blocked
-      i
-    end
-
-    # Says why, where the game would otherwise switch in a Pokemon the draft keeps out.
-    def pbCanSwitchLax?(idxPokemon, pkmnidxTo, showMessages)
-      party = pkmnidxTo >= 0 ? pbParty(idxPokemon) : nil
-      pkmn = party && party[pkmnidxTo]
-      if pkmn && pkmn.draft_blocked
-        pbDisplayPaused(_INTL("{1} isn't responding!", pkmn.name)) if showMessages
-        return false
-      end
-      super
-    end
+    game.call(canlose)
+  ensure
+    DraftRoster.unblock(@draft_marked) if @draft_marked
+    DraftUpdate.battled
+    @draft_marked = nil
   end
+end
+
+# How many in a party can fight, which "all fainted" (pbAllFainted?, pbJudge) asks: marked ones can't. Asked every
+# turn, so a battle with nothing marked goes straight to the game's own count.
+DraftHook.around('PokeBattle_Battle', :pbPokemonCount, :roster) do |game, party|
+  return game.call(party) if @draft_marked.nil? || @draft_marked.empty?
+  game.call(party.reject { |p| p && p.draft_blocked })
+end
+
+# Who to send out first. The engine picks by this, which doesn't ask pbCanSwitchLax?.
+DraftHook.around('PokeBattle_Battle', :pbFindNextUnfainted, :roster) do |game, party, start, finish = -1|
+  i = game.call(party, start, finish)
+  i = game.call(party, i + 1, finish) while i >= 0 && party[i].draft_blocked
+  i
+end
+
+# Says why, where the game would otherwise switch in a Pokemon the draft keeps out.
+DraftHook.around('PokeBattle_Battle', :pbCanSwitchLax?, :roster) do |game, idxPokemon, pkmnidxTo, showMessages|
+  party = pkmnidxTo >= 0 ? pbParty(idxPokemon) : nil
+  pkmn = party && party[pkmnidxTo]
+  if pkmn && pkmn.draft_blocked
+    pbDisplayPaused(_INTL("{1} isn't responding!", pkmn.name)) if showMessages
+    return false
+  end
+  game.call(idxPokemon, pkmnidxTo, showMessages)
 end
 
 class PokeBattle_Pokemon
   attr_accessor :draft_blocked   # set only during a battle (DraftRoster.block)
-end
-
-class PokeBattle_Battle
-  prepend DraftRoster::BattleHook
 end

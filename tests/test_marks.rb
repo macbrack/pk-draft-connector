@@ -25,10 +25,12 @@ class PokemonBoxIcon
   attr_accessor :bitmap
   def initialize(pokemon, viewport = nil) @bitmap = pokemon ? Bmp.new(144, 72) : nil end
 end
+DraftHook.install
 class PokemonSummaryScene
   def initialize(pokemon) @pokemon = pokemon end
   def pbAddStatus(imagepos) imagepos.push(:status) end
 end
+DraftHook.install
 # The battle's own catch rule (Battle_Modules.rb, PokeBattle_BattleCommon#pbCanCatch?), cut to what matters here.
 Battle = Struct.new(:wild, :snag) do
   def pbIsOpposing?(index) index.odd? end
@@ -46,12 +48,14 @@ class PokemonDataBox
   def initialize(battler, double) @battler, @doublebattle, @spritebaseX, @bitmap = battler, double, 16, :box end
   def refresh(loopstop = false) $drawn << :base end
 end
+DraftHook.install
 
 class BossPokemonDataBox
   attr_accessor :bitmap
   def initialize(battler) @battler, @bitmap = battler, :bossbar end
   def refresh() $drawn << :base end
 end
+DraftHook.install
 
 pika, rat, egg_pika, boxed, stranger = Mon.new(25), Mon.new(19), Mon.new(25, true), Mon.new(26), Mon.new(25)
 $Trainer = Struct.new(:name, :party, :id).new("Aby", [pika, rat, egg_pika], 1)
