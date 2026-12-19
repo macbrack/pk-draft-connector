@@ -209,7 +209,7 @@ Dir.mktmpdir do |dir|
     check("reads the roster message through the webhook",
            fetched == ['https://discord.com/api/webhooks/1/x/messages/555'] && R.drafted?(25) && !R.drafted?(19))
     check("and keeps it on disk", File.read(R::CACHE_FILE) == "555\n#{roster_text(DRAFTED)}\n#{R.sign(link, '555', roster_text(DRAFTED))}\n")
-    look.(1100)
+    look.(1000 + R::READ_EVERY - 1)
     check("not read again within #{R::READ_EVERY} s", fetched.length == 1)
 
     R.answer = nil   # offline
@@ -229,6 +229,25 @@ Dir.mktmpdir do |dir|
     link = link.merge('roster' => '777')   # a new /gamelink: the old roster isn't this one's
     look.(5001)
     check("a new roster message drops the saved roster of the old one", R.bits.nil? && fetched.last.end_with?('/777'))
+
+    # Opening the party or PC reads at once, but never more than once in SOON_GAP seconds.
+    R.answer = roster_text([25])
+    reads = fetched.length
+    R.soon(5001 + R::SOON_GAP - 1); R.thread&.join
+    check("a read asked for at once waits #{R::SOON_GAP} s after the last", fetched.length == reads)
+    R.soon(5001 + R::SOON_GAP); R.thread&.join
+    check("and then reads, well before the minute is up", fetched.length == reads + 1 && R.drafted?(25))
+    class PokemonScreen; def pbPokemonScreen; :party; end; end
+    class PokemonStorageScreen; def pbStartScreen(mode); mode; end; end
+    DraftHook.install
+    R.answer = roster_text([19])
+    opened = PokemonScreen.new.pbPokemonScreen
+    R.thread&.join
+    check("opening the party reads the roster", opened == :party && fetched.length == reads + 2 && R.drafted?(19))
+    R.instance_variable_set(:@tried_at, 0)
+    opened = PokemonStorageScreen.new.pbStartScreen(2)
+    R.thread&.join
+    check("and so does opening the PC", opened == 2 && fetched.length == reads + 3)
   end
 end
 
