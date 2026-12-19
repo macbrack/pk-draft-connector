@@ -2,13 +2,18 @@
 # update replaces it whole and a renamed or removed source file can never linger in a player's game.
 #
 #   ruby tools/build.rb                     # dist/<game>/ for every game
-#   ruby tools/build.rb --zip               # the same, stamped with version.json's version, plus dist/<game>.zip and
-#                                           # dist/notes.md (that version's CHANGELOG section and how to install)
+#   ruby tools/build.rb --zip               # the same, stamped with version.json's version, plus each game's zip, its
+#                                           # signed update package (draft-connector-<game>.update, for the title
+#                                           # menu's updater, core/install.rb) and dist/notes.md (that version's
+#                                           # CHANGELOG section and how to install)
 #
-# Options: --out DIR (default dist). The zips hold exactly what a player unzips into the game's folder. The release
+# The packages are signed with UPDATE_SIGNING_KEY (an RSA private key, PEM, the release workflow's secret); --zip
+# stops without it, so no release ever ships an update the games would refuse.
+# Options: --out DIR (default dist); --check-key only checks UPDATE_SIGNING_KEY (the release runs it first). The zips hold exactly what a player unzips into the game's folder. The release
 # workflow writes version.json and the CHANGELOG section (scripts/release.py), then runs the --zip build.
 require 'fileutils'
 require 'json'
+require 'openssl'
 
 ROOT = File.expand_path('..', __dir__)
 
@@ -18,8 +23,9 @@ GAMES = {
   'rejuvenation' => {
     title: 'Pokemon Rejuvenation',
     sources: %w[core/hook.rb games/rebornverse/game.rb games/rejuvenation/game.rb core/http.rb core/tracker.rb core/roster.rb core/update.rb
-                core/watch.rb games/rejuvenation/battle.rb core/marks.rb games/rebornverse/marks.rb
-                games/rejuvenation/marks.rb games/rebornverse/watch.rb games/rejuvenation/watch.rb],
+                core/install.rb core/watch.rb games/rejuvenation/battle.rb core/marks.rb games/rebornverse/marks.rb
+                games/rejuvenation/marks.rb games/rebornverse/watch.rb games/rejuvenation/watch.rb
+                games/rebornverse/install.rb],
     # Rejuvenation loads patch/Mods/*.rb in name order; zzzz_ sorts after every other mod (the Aura pack's zzz_ and
     # zzz_zzz_ files included), so its hooks wrap theirs.
     script: 'patch/Mods/zzzz_draft_connector.rb',
@@ -29,8 +35,8 @@ GAMES = {
   'reborn' => {
     title: 'Pokemon Reborn',
     sources: %w[core/hook.rb games/rebornverse/game.rb games/reborn/game.rb core/http.rb core/tracker.rb core/roster.rb core/update.rb
-                core/watch.rb games/reborn/battle.rb core/marks.rb games/rebornverse/marks.rb games/reborn/marks.rb
-                games/rebornverse/watch.rb games/reborn/watch.rb],
+                core/install.rb core/watch.rb games/reborn/battle.rb core/marks.rb games/rebornverse/marks.rb
+                games/reborn/marks.rb games/rebornverse/watch.rb games/reborn/watch.rb games/rebornverse/install.rb],
     # Reborn loads patch/Mods/*.rb in name order once its own scripts are in (ClientData.rb, startup); zzzz_ sorts
     # after the AllGen mod's own files. A customised AllGen can add files that sort later (zzzzz_...): a later alias
     # wraps the connector's hook (core/hook.rb), as long as nothing later replaces the same methods outright.
@@ -66,7 +72,8 @@ def script_for(game, spec, version)
   "# Pokemon Draft Connector #{version} for #{spec[:title]}: syncs the party, boxes and trainer card with the\n" \
     "# draft bot and keeps undrafted Pokemon out of battle. Built from macbrack/pokemon-draft-connector by\n" \
     "# tools/build.rb; edit the sources there, never this file.\n\n" \
-    "DRAFT_CONNECTOR_VERSION = #{version.dump} unless defined?(DRAFT_CONNECTOR_VERSION)\n\n#{parts.join("\n")}"
+    "DRAFT_CONNECTOR_VERSION = #{version.dump} unless defined?(DRAFT_CONNECTOR_VERSION)\n" \
+    "DRAFT_CONNECTOR_GAME = #{game.dump} unless defined?(DRAFT_CONNECTOR_GAME)\n\n#{parts.join("\n")}"
 end
 
 # Tectonic's plugin description (Essentials' PluginManager reads Name, Version, Requires, Credits).
@@ -87,6 +94,37 @@ def build(game, spec, out, version)
     FileUtils.cp_r(File.join(ROOT, from, '.'), File.join(dir, to))
   end
   dir
+end
+
+# A game's update package (core/install.rb, `unpack`, reads it): the header naming the game, the version and each
+# file of its built folder with its size and SHA-256, the header's RSA signature (PKCS#1 v1.5, SHA-256) by `key`, then
+# each file's bytes as base64, one line each. Text only, so an engine whose HTTP client takes only text can fetch it.
+def package(dir, game, version, key)
+  files = Dir.glob('**/*', base: dir).sort.select { |f| File.file?(File.join(dir, f)) }
+  data = files.map { |f| File.binread(File.join(dir, f)) }
+  head = +"draft-connector-update v1\ngame #{game}\nversion #{version}\n"
+  files.zip(data) { |f, d| head << "file #{f} #{d.bytesize} #{OpenSSL::Digest::SHA256.hexdigest(d)}\n" }
+  head = head.b
+  sig = key.sign(OpenSSL::Digest::SHA256.new, head)
+  head + "signature #{[sig].pack('m0')}\n".b + data.map { |d| "data #{[d].pack('m0')}\n" }.join.b
+end
+
+# The release key the games check packages against: KEY_N in core/install.rb.
+def games_key
+  text = File.read(File.join(ROOT, 'core/install.rb'), encoding: 'utf-8')
+  text[/KEY_N = %w\[(.*?)\]\.join\.hex/m, 1].to_s.split.join.hex
+end
+
+# UPDATE_SIGNING_KEY, refused unless it's the private half of the games' key: a package signed by any other would be
+# refused by every game.
+def signing_key(pem = ENV['UPDATE_SIGNING_KEY'].to_s)
+  abort_with('UPDATE_SIGNING_KEY is not set: the update packages must be signed') if pem.strip.empty?
+  key = OpenSSL::PKey::RSA.new(pem)
+  abort_with('UPDATE_SIGNING_KEY is not an RSA private key') unless key.private?
+  abort_with("UPDATE_SIGNING_KEY isn't the key the games check (KEY_N in core/install.rb)") unless key.n.to_i == games_key
+  key
+rescue OpenSSL::PKey::PKeyError => e
+  abort_with("UPDATE_SIGNING_KEY: #{e.message}")
 end
 
 def release_version
@@ -110,9 +148,14 @@ if $PROGRAM_NAME == __FILE__
   args = ARGV.dup
   out = File.expand_path((i = args.index('--out')) ? args.slice!(i, 2)[1] : File.join(ROOT, 'dist'))
   zip = !args.delete('--zip').nil?
+  if args.delete('--check-key')   # the release checks the secret before it tags anything
+    signing_key
+    exit(puts('build: UPDATE_SIGNING_KEY matches the games\' key') || 0)
+  end
   abort_with("unknown arguments: #{args.join(' ')} (the version comes from version.json)") unless args.empty?
   version = zip ? release_version : 'dev'
   abort_with("version.json: not a version: #{version}") unless version.match?(/\A(\d+\.\d+\.\d+|dev)\z/)
+  key = zip ? signing_key : nil
   FileUtils.mkdir_p(out)
   File.write(File.join(out, 'notes.md'), notes_for(version)) if zip
   GAMES.each do |game, spec|
@@ -122,5 +165,8 @@ if $PROGRAM_NAME == __FILE__
     FileUtils.rm_f(archive)
     Dir.chdir(dir) { system('zip', '-qrX', archive, '.') || abort_with("zip failed for #{game}") }
     puts "build: #{archive}"
+    update = File.join(out, "draft-connector-#{game}.update")
+    File.binwrite(update, package(dir, game, version, key))
+    puts "build: #{update}"
   end
 end

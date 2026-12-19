@@ -42,3 +42,15 @@ module DraftMarks
     end
   end
 end
+
+# Opening the party or the PC reads the roster at once (DraftRoster.soon), so the marks there follow a pick or trade
+# made a moment ago. Scripts/Party.rb and Storage.rb, the same in both games.
+DraftHook.around('PokemonScreen', :pbPokemonScreen, :roster) do |game, *args|
+  DraftRoster.soon
+  game.call(*args)
+end
+
+DraftHook.around('PokemonStorageScreen', :pbStartScreen, :roster) do |game, *args|
+  DraftRoster.soon
+  game.call(*args)
+end
