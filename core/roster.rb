@@ -55,6 +55,7 @@ module DraftRoster
       if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
         @roster_id = id
         @bits = id ? load_cache(id, link) : nil
+        @read_at = nil   # the new link's roster hasn't been read from Discord yet, whatever the last save's was
         DraftUpdate.load(id, link)
         @next_read = 0
       end

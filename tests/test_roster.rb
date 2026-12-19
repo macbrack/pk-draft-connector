@@ -229,13 +229,18 @@ Dir.mktmpdir do |dir|
     link = link.merge('roster' => '777')   # a new /gamelink: the old roster isn't this one's
     look.(5001)
     check("a new roster message drops the saved roster of the old one", R.bits.nil? && fetched.last.end_with?('/777'))
+    R.instance_variable_set(:@read_at, 4000)   # another save's link: its roster was not confirmed by the last save's read
+    link = link.merge('roster' => '888')
+    look.(5002)
+    check("switching to another save's link forgets when the last one was read", R.instance_variable_get(:@read_at).nil? ||
+          R.instance_variable_get(:@read_at) != 4000)
 
     # Opening the party or PC reads at once, but never more than once in SOON_GAP seconds.
     R.answer = roster_text([25])
     reads = fetched.length
-    R.soon(5001 + R::SOON_GAP - 1); R.thread&.join
+    R.soon(5002 + R::SOON_GAP - 1); R.thread&.join
     check("a read asked for at once waits #{R::SOON_GAP} s after the last", fetched.length == reads)
-    R.soon(5001 + R::SOON_GAP); R.thread&.join
+    R.soon(5002 + R::SOON_GAP); R.thread&.join
     check("and then reads, well before the minute is up", fetched.length == reads + 1 && R.drafted?(25))
     class PokemonScreen; def pbPokemonScreen; :party; end; end
     class PokemonStorageScreen; def pbStartScreen(mode); mode; end; end
