@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0 - 2026-12-19
+- The game now tells the draft bot as soon as it launches with your save, instead of a few seconds into play.
+- A new link file nobody has saved through yet is announced in game, once per launch, telling you to save the game to finish linking.
+
 ## 1.13.2 - 2026-12-19
 - Rejuvenation: wild battles no longer crash as they start (since 1.6).
 - Reborn: after an F12 reset, the summary's moves pages and the Options screen no longer crash with "stack level too deep", and Draft Checks stays in Options.
