@@ -31,6 +31,7 @@ module DraftWatch
   PER_POST = 50              # events in one post
   SLACK = 5                  # seconds of play time a save and its load may differ by
   BADGE_AFTER = 600          # seconds of play a badge may come after the battle that won it
+  FIGHT_RESULTS = { 1 => 'won', 2 => 'lost', 5 => 'draw' }.freeze   # the engine's battle decisions, as a fight's result
 
   @context = nil             # what the game is doing that makes Pokemon: ['debug'], ['trade', who], ['online', who]
   @session = nil
@@ -110,7 +111,8 @@ module DraftWatch
 
     # Everything but play's own: a Pokemon caught, gifted or got from one of the game's characters, and such a trade.
     def urgent_kind?(kind, fields)
-      !(kind == 'new' && %w[game trade].include?(fields['o'])) && !(kind == 'trade' && !fields['online'])
+      !(kind == 'new' && %w[game trade].include?(fields['o'])) && !(kind == 'trade' && !fields['online']) &&
+        kind != 'fight'   # every trainer battle: sent with the save, not a post of its own
     end
 
     # Whether something urgent was noted since this was last asked (DraftTracker posts it without waiting).
@@ -262,7 +264,12 @@ module DraftWatch
     # the game's big fights is reported at once; any other win waits for a badge (`badge_won`).
     def fought(fight, decision)
       guard do
-        next if fight.nil? || decision != 1
+        next if fight.nil?
+        # every trainer battle, with the difficulty it was fought on: a league can void a split's prize for one fought
+        # off its hard mode (Boo League 9: AllGen), so the bot reports those (it knows the draft's rules; this doesn't)
+        note('fight', { 'vs' => fight['vs'], 'map' => fight['map'], 'difficulty' => fight['settings']['difficulty'],
+                        'result' => FIGHT_RESULTS[decision] || 'other' }.compact)
+        next if decision != 1
         kind = big_fight(fight['vs'])
         @won = kind ? nil : fight
         note('win', win_fields(fight, kind)) if kind
