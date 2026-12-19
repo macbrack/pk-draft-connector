@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.1 - 2026-12-19
+- A save that was already linked to one draft now moves to a newer link from another draft (a new test draft, say) the next time you save, instead of staying on the old link and syncing nowhere. Another player's link in the same draft is still never taken.
+
 ## 1.14.0 - 2026-12-19
 - The game now tells the draft bot as soon as it launches with your save, instead of a few seconds into play.
 - A new link file nobody has saved through yet is announced in game, once per launch, telling you to save the game to finish linking.
