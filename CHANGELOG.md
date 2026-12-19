@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.0 - 2026-12-19
+- The files the game keeps beside its link files (the roster, the required update and which save claimed a link) are now signed, so a hand-edited copy is ignored. After this update, save the game once so it claims the link again.
+- Fair play: the game now tells the bot which roster it is playing on, so a draft roster file edited by hand can be spotted by the league admins.
+
 ## 1.14.2 - 2026-12-19
 - Draft marks show right away: a linked save loaded from the title screen has them from the first moment, and a save that has just linked to the draft reads its roster as it saves, so there is no short wait with no checks or X marks.
 
