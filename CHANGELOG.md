@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.2 - 2026-12-19
+- Rejuvenation: wild battles no longer crash as they start (since 1.6).
+- Reborn: after an F12 reset, the summary's moves pages and the Options screen no longer crash with "stack level too deep", and Draft Checks stays in Options.
+- After an F12 reset the game keeps its draft link, so syncing and battle checks carry on without saving first.
+- A damaged roster file on disk no longer switches the draft's battle checks off; the connector reads past it.
+
 ## 1.13.1 - 2026-12-18
 - Reborn: fixed the "stack level too deep" crash when opening the Options screen with AllGen's Split Mega and Gigantamax mod installed.
 
