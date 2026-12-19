@@ -5,6 +5,8 @@ require_relative '../../tools/build'
 def _INTL(fmt, *a) fmt.gsub(/\{(\d)\}/) { a[$1.to_i - 1].to_s } end
 
 TEST_BUILD = Dir.mktmpdir('draft-connector')
+TEST_GAME = Dir.mktmpdir('draft-connector-game')
+Dir.chdir(TEST_GAME)   # the game's folder: what the connector writes beside it stays out of the repo
 
 # Builds `game` into a temporary folder; its folder and its script's path.
 def build_for_test(game)
@@ -19,6 +21,7 @@ def check(name, ok, detail = "")
 end
 at_exit do
   FileUtils.rm_rf(TEST_BUILD)
+  FileUtils.rm_rf(TEST_GAME)
   # an error that stopped the file early fails it: the checks after it never ran
   $fails << "#{$!.class}: #{$!.message}" if $! && !$!.is_a?(SystemExit)
   puts $fails.empty? ? "all passed" : "#{$fails.size} failed"
