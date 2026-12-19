@@ -186,13 +186,18 @@ module DraftTracker
     end
 
     # The claims on disk that hold: a line is "<code> <trainer ID> <signature>", signed with that link's secret
-    # (DraftRoster.sign), so a line edited by hand, one from before signing or one of a link that's gone is ignored
-    # (the player's next save claims again).
+    # (DraftRoster.sign), so a line edited by hand or one of a link that's gone is ignored (the player's next save
+    # claims again). A file from before signing (every line has two fields) is taken once and written back signed, so
+    # an update never asks anyone to link again.
     def read_claims(links)
       return {} unless File.exist?(CLAIMS_FILE)
-      File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length == 3 && l[1].match?(/\A\d+\z/) }
-          .select { |code, id, sig| (link = links.find { |l| l['code'] == code }) && sig == claim_sig(link, code, id) }
-          .to_h { |code, id, _| [code, id.to_i] }
+      lines = File.read(CLAIMS_FILE).lines.map(&:split).select { |l| l.length >= 2 && l[1].match?(/\A\d+\z/) }
+      legacy = !lines.empty? && lines.all? { |l| l.length == 2 }
+      claims = lines.select { |code, id, sig| (link = links.find { |l| l['code'] == code }) &&
+                                              (legacy || sig == claim_sig(link, code, id)) }
+                    .to_h { |code, id, _| [code, id.to_i] }
+      write_claims(claims, links) if legacy
+      claims
     rescue StandardError
       {}   # unreadable: claims start again, and the next save claims afresh
     end
