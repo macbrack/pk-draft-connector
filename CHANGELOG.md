@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.1 - 2026-12-19
+- The message telling you to update the Pokémon Draft Connector (and why your Pokémon can't battle until you do) now shows in red, so it stands out from the game's own text.
+
 ## 1.18.0 - 2026-12-19
 - The trainer card now keeps a death tally: how many times your whole party was knocked out, and how many times you reset or quit in the middle of a battle. It's kept beside the game, so loading an older save doesn't wipe it.
 
