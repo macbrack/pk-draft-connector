@@ -30,6 +30,21 @@ Dir.mktmpdir do |dir|
     File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "c0de"}')
     look.(1004); look.(1005)
     check("a new link file waits for the player to save", posts.empty? && !File.exist?(T::CLAIMS_FILE))
+    told = []
+    Kernel.define_singleton_method(:pbMessage) { |t| told << t }
+    $game_temp = Struct.new(:message_window_showing).new(false)
+    $game_player = Struct.new(:moving) { def moving?; moving; end }.new(false)
+    T.tell_unclaimed
+    T.tell_unclaimed
+    check("a link nobody has claimed is announced once, telling the player to save", told.length == 1 && told[0].include?("Save the game"))
+    $game_player.moving = true
+    File.write('draft_link-other.json', '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Other", "code": "0ther"}')
+    T.tell_unclaimed
+    check("not while the player is walking", told.length == 1)
+    $game_player.moving = false
+    T.tell_unclaimed
+    check("another unclaimed link is announced too", told.length == 2)
+    File.delete('draft_link-other.json')
     T.saved
     check("saving claims it for the playthrough saved", File.read(T::CLAIMS_FILE) == "c0de 111\n")
     T.thread&.join
@@ -159,6 +174,21 @@ Dir.mktmpdir do |dir|
     check("after a restart the link waits for a save again", T.link.nil?)
     T.saved
     check("and the next save claims it afresh", T.link && T.link['code'] == 'newer')
+  end
+end
+
+# A launch with a link already claimed: the first look posts at once, without waiting to hold still.
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    File.write(LINK, '{"webhook": "https://discord.com/api/webhooks/1/x", "trainer": "Aby", "code": "l4unch"}')
+    T.saved
+    T.thread&.join
+    before = posts.length
+    T.sent = nil; T.pending = nil   # the game launched again with the same link
+    look.(5000)
+    check("a launch's first look posts at once", posts.length == before + 1)
+    look.(5020)
+    check("and the next look sends nothing more", posts.length == before + 1)
   end
 end
 
