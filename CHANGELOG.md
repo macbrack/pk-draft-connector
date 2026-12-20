@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.20.0 - 2026-12-20
+- Fair play: the game now tells the draft bot which roster it is using, and once that roster has gone half an hour without being confirmed with Discord, the Pokemon it lets battle in full detail, so admins can see exactly what differs from the draft.
+
 ## 1.19.0 - 2026-12-20
 - The death tally now counts resets in wild encounters (Wild resets) apart from resets in trainer battles (Battle resets), so shiny hunting doesn't count as running from a fight. Your existing count stays under Battle resets.
 
