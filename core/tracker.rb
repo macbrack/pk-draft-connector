@@ -226,7 +226,7 @@ module DraftTracker
 
     # [party, boxes, badges, sprite file, champion, deaths]: each Pokemon as [dex number, species, form, level], eggs
     # left out; the indexes of the badges earned; the player's trainer sprite (it changes with the outfit); whether
-    # they have beaten the Champion; their death tally ([party wipes, battle resets], core/deaths.rb).
+    # they have beaten the Champion; their death tally ([party wipes, trainer battle resets, wild resets], core/deaths.rb).
     def collect
       return nil unless DraftGame.ready?
       entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) } }
@@ -246,11 +246,12 @@ module DraftTracker
     end
 
     # The whole trainer card, read when posting: the game's numbers, the badges, the sprite and, once they have
-    # beaten the Champion, `champion` (left out before, as the spec says), and the death tally (`wipes`, `resets`).
+    # beaten the Champion, `champion` (left out before, as the spec says), and the death tally (`wipes`, `resets`, `wild_resets`).
     def card(mons)
-      wipes, resets = mons[5]
+      wipes, resets, wild = mons[5]
       DraftGame.card.merge('badges' => mons[2], 'sprite' => sprite_data(mons[3]),
-                           'champion' => (true if mons[4]), 'wipes' => wipes, 'resets' => resets).compact
+                           'champion' => (true if mons[4]), 'wipes' => wipes, 'resets' => resets,
+                           'wild_resets' => wild).compact
     end
 
     # The post's JSON, with the fair play watch's report (DraftWatch.payload).
