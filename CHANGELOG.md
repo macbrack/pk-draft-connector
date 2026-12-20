@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.0 - 2026-12-20
+- The death tally now counts resets in wild encounters (Wild resets) apart from resets in trainer battles (Battle resets), so shiny hunting doesn't count as running from a fight. Your existing count stays under Battle resets.
+
 ## 1.18.1 - 2026-12-19
 - The message telling you to update the Pokémon Draft Connector (and why your Pokémon can't battle until you do) now shows in red, so it stands out from the game's own text.
 
