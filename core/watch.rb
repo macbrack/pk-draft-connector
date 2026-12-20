@@ -20,6 +20,9 @@
 #   Pokemon or money differ from what was written was changed outside the game.
 # - Trades: with in-game characters and, where the game has them, with other players.
 # - The game's files: a digest of its scripts and each mod file, once per launch.
+# - The roster in use: the bitset itself and the message it came from, and once Discord hasn't confirmed it for half
+#   an hour, every Pokemon of the player's it lets battle, in detail, so a roster that differs from the draft's shows
+#   what it let through.
 # - The save as the connector first found it (its baseline): every Pokemon in detail, the items, money, badges and
 #   play time, so a link made on a save already under way shows the admins what was there before it could see.
 #
@@ -29,6 +32,7 @@
 module DraftWatch
   KEEP = 200                 # events waiting at most; past that the oldest go (counted in 'dropped')
   PER_POST = 50              # events in one post
+  ROSTER_MONS = 600          # Pokemon an unconfirmed roster's report lists at most
   SLACK = 5                  # seconds of play time a save and its load may differ by
   BADGE_AFTER = 600          # seconds of play a badge may come after the battle that won it
   FIGHT_RESULTS = { 1 => 'won', 2 => 'lost', 5 => 'draw' }.freeze   # the engine's battle decisions, as a fight's result
@@ -202,6 +206,27 @@ module DraftWatch
     def mon_fields(mon)
       d, s, f, l = DraftGame.entry(mon)
       { 'd' => d.to_i, 's' => s.to_s, 'f' => f.to_i, 'l' => l.to_i }
+    end
+
+    # The roster in use (DraftRoster.report) and, once Discord hasn't confirmed it for DraftRoster::UNCONFIRMED (when
+    # the bot flags one that differs from the draft's), every Pokemon of the player's it lets battle, in detail and
+    # where it's kept, so the admins see what that roster let through. Eggs can't battle and are left out.
+    def roster_report
+      out = DraftRoster.report
+      return out if out.nil? || out['since'] < DraftRoster::UNCONFIRMED
+      mons = roster_mons
+      mons ? out.merge('mons' => mons) : out
+    end
+
+    # Like the baseline, Pokemon that can't be read are left out rather than switching the watch off.
+    def roster_mons
+      DraftGame.places.flat_map do |place, held|
+        held.reject { |p| DraftGame.egg?(p) || !DraftRoster.drafted?(DraftGame.entry(p)[0]) }
+            .map { |p| mon_fields(p).merge(DraftGame.mon_detail(p)).merge('at' => place.to_s).compact }
+      end.first(ROSTER_MONS)
+    rescue StandardError => e
+      echoln("Draft fair play: no roster Pokemon: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      nil
     end
 
     # A baseline that can't be read (a game whose Pokemon lack something it reads) is left out rather than switching
@@ -436,7 +461,7 @@ module DraftWatch
       out['files'] = @files if @files && !@files_sent
       out['baseline'] = led['baseline'] if led['baseline']
       out['fault'] = @fault if @off && @fault
-      out['roster'] = DraftRoster.report
+      out['roster'] = roster_report
       [out.compact, events.length, %w[files baseline].select { |k| out.key?(k) }, ledger]
     end
 

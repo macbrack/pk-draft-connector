@@ -21,6 +21,7 @@ module DraftRoster
   SOON_GAP = 15              # seconds at least between reads asked for at once (`soon`), to spare Discord's limits
   RETRY_AFTER = 60           # seconds after a read that failed (offline, Discord down)
   CACHE_KEEP = 8             # rosters kept on disk (one per link in use)
+  UNCONFIRMED = 30 * 60      # seconds unconfirmed after which the bot flags a roster that differs from the draft's
 
   @frames = 0
   @looked = false            # whether the first frame of a launch has looked yet
@@ -93,12 +94,14 @@ module DraftRoster
     end
 
     # What the fair play watch reports of the roster in use (spec section 8, `roster`): a digest of its bitset (FNV-1a,
-    # which every engine has) and how long it has gone unconfirmed by Discord (since the last read, or since launch
-    # while there's none), so the bot can tell a roster that differs from the draft's because it's old from one
-    # edited on disk. nil with no roster.
+    # which every engine has), how long it has gone unconfirmed by Discord (since the last read, or since launch
+    # while there's none), the roster message it comes from and the bitset itself, so the bot can say how a roster
+    # that differs from the draft's differs, and whether it's an old one of the draft's or one edited on disk. nil
+    # with no roster.
     def report(now = Time.now.to_i)
       return nil if @bits.nil?
-      { 'digest' => digest(@bits), 'since' => [now - (@read_at || @launched), 0].max }
+      { 'digest' => digest(@bits), 'since' => [now - (@read_at || @launched), 0].max, 'id' => @roster_id,
+        'bits' => [@bits].pack('m0').tr('+/', '-_') }
     end
 
     def digest(bits)
