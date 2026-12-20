@@ -195,6 +195,53 @@ Dir.mktmpdir do |folder|
     check("Rejuvenation's ids get the entry in the same place, its own list untouched",
           scene.ids == %i[Continue DraftConnector NewGame Options] && ids == %i[Continue NewGame Options])
 
+    # The entry's panel is red (Scripts/Load.rb's PokemonLoadPanel): Rejuvenation's draws a title in @colors, which
+    # its MAJOR_COLOR is; Reborn's picks a colour by the title's first words, so the entry is drawn again in its red.
+    Color = Struct.new(:r, :g, :b) unless defined?(Color)
+    Rect = Struct.new(:x, :y, :w, :h) unless defined?(Rect)
+    class PanelBitmap
+      attr_reader :drawn
+      def initialize() @drawn = [] end
+      def clear() @drawn.clear end
+      def blt(*) @drawn << :background end
+      def disposed?() false end
+      def bitmap() self end
+      def width() 600 end
+    end
+    class RejuvPanel   # Rejuvenation: a title in @colors, else the plain one
+      MAJOR_COLOR = [:red, :dark_red]
+      attr_reader :drawn
+      def initialize(title) @title = title; refresh end
+      def refresh() @drawn = [@title, @colors || [:plain]] end
+    end
+    class RebornPanel  # Reborn: the background, then the title in the colour its first words pick
+      attr_accessor :bitmap
+      def initialize(title)
+        @title, @bgbitmap, @refreshBitmap, self.bitmap = title, PanelBitmap.new, true, PanelBitmap.new
+        refresh
+      end
+      def refresh
+        return if @refreshing
+        return unless @refreshBitmap
+        @refreshBitmap = false
+        bitmap.clear
+        bitmap.blt
+        bitmap.drawn << [@title, :plain]
+      end
+      def pbDrawTextPositions(bitmap, list) list.each { |t| bitmap.drawn << [t[0], t[4], t[5]] } end
+    end
+    red = [Color.new(240, 72, 88), Color.new(100, 40, 40)]
+    {RejuvPanel => ->(p) { p.drawn == ['Update Draft Connector: 1.16.0', [:red, :dark_red]] },
+     RebornPanel => ->(p) { p.bitmap.drawn == [:background, ['Update Draft Connector: 1.16.0', *red]] }}.each do |panel, red_entry|
+      Object.send(:remove_const, :PokemonLoadPanel) if defined?(PokemonLoadPanel)
+      Object.const_set(:PokemonLoadPanel, Class.new(panel))
+      DraftHook.install
+      check("#{panel.name}: the update entry's panel is red", red_entry.(PokemonLoadPanel.new('Update Draft Connector: 1.16.0')))
+      other = PokemonLoadPanel.new('New Game')
+      check("#{panel.name}: every other panel is the game's own",
+            panel == RejuvPanel ? other.drawn == ['New Game', [:plain]] : other.bitmap.drawn == [:background, ['New Game', :plain]])
+    end
+
     $version = '1.16.0'
     scene.pbStartScene(commands, true, nil, 0, 1)
     scene.picks = [1]

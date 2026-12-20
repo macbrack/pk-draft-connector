@@ -40,6 +40,7 @@ module DraftInstall
 
   class << self
     attr_accessor :offer, :thread
+    attr_accessor :menu_entry   # the title menu's entry as each game's install.rb last showed it, to colour its panel
 
     # This game's name as the build stamped it (tools/build.rb), nil in a build without one.
     def game
