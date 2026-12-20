@@ -482,9 +482,27 @@ check("the post carries the session, debug mode, the version and the settings",
 check("and the game's packs, by name, with only the codes the game has",
       watch['packs'] == { 'qol' => %w[qolcode doublemoney] }, watch['packs'].inspect)
 check("and no roster while there's none", !watch.key?('roster'))
-DraftRoster.bits = DraftRoster.parse(DraftRoster::PREFIX + ['AQ=='].first.tr('+/', '-_'))
-check("and the roster in use, by digest", W.payload[0]['roster'].keys == %w[digest since])
+DraftRoster.bits = DraftRoster.parse(DraftRoster::PREFIX + 'Ag==')   # Bulbasaur (1) drafted, Rattata (19) not
+DraftRoster.roster_id = '555'
+launched = DraftRoster.instance_variable_get(:@launched)
+rep = W.payload[0]['roster']
+check("and the roster in use: its digest, how long it's gone unconfirmed, its message and the bitset itself",
+      rep.keys == %w[digest since id bits] && rep['id'] == '555' && DraftRoster.parse(DraftRoster::PREFIX + rep['bits']) ==
+      DraftRoster.bits && rep['digest'] == DraftRoster.digest(DraftRoster.bits), rep.inspect)
+DraftRoster.instance_variable_set(:@launched, Time.now.to_i - DraftRoster::UNCONFIRMED)
+rep = W.payload[0]['roster']
+check("unconfirmed for half an hour, it also lists every Pokemon it lets battle, in detail and where it's kept",
+      rep['mons'].map { |m| [m['s'], m['at']] } == [%w[BULBASAUR Party]] && rep['mons'][0]['iv'].length == 6,
+      rep.inspect)
+detail = DraftGame.method(:mon_detail)
+DraftGame.define_singleton_method(:mon_detail) { |_p| raise 'unreadable' }
+rep = W.payload[0]['roster']
+check("Pokemon that can't be read are left out, and the watch carries on", !W.off && !rep.key?('mons') &&
+      rep['digest'], rep.inspect)
+DraftGame.define_singleton_method(:mon_detail, detail)
+DraftRoster.instance_variable_set(:@launched, launched)
 DraftRoster.bits = nil
+DraftRoster.roster_id = nil
 saved = watch['saved']
 check("and the last save: when (real time), at what play time, and which save it was",
       saved.is_a?(Hash) && (Time.now.to_i - saved['at']).between?(0, 60) && saved['play'] == $t &&

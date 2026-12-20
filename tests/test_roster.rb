@@ -32,6 +32,7 @@ check("another roster has another digest", R.digest(R.parse(roster_text(DRAFTED 
 check("the digest is FNV-1a of the bitset's bytes (the bot computes the same)", R.digest("abc".b) == '1A47E90B'.downcase)
 R.instance_variable_set(:@read_at, 5000)
 check("and since the last read once there is one", R.report(5030)['since'] == 30)
+check("with the bitset itself, url-safe base64 as the bot writes it", R.report(5030)['bits'] == roster_text(DRAFTED)[R::PREFIX.length..])
 R.instance_variable_set(:@read_at, nil)
 R.bits = nil
 
