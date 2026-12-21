@@ -464,6 +464,10 @@ detail = DraftGame.method(:mon_detail)
 DraftGame.define_singleton_method(:mon_detail) { |_p| raise 'unreadable' }
 part = W.traded_mon(nameless)
 DraftGame.define_singleton_method(:mon_detail, detail)
+W.ledger['known'][nameless.personalID] = 1   # held when the connector first saw the save: made before it was there
+check("a traded Pokemon with no stamp that the save held from the start was held before the connector, not made outside",
+      W.traded_mon(nameless)['o'] == 'held')
+W.ledger['known'].delete(nameless.personalID)
 check("a traded Pokemon whose detail can't be read still goes, without it, and the watch carries on",
       !W.off && part['s'] == 'MEW' && part['o'] == 'none' && !part.key?('pid'), part.inspect)
 

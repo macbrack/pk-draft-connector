@@ -559,15 +559,23 @@ module DraftWatch
       note('trade', fields)
     end
 
-    # One Pokemon of a trade with another player. Like the baseline, detail that can't be read is left out rather
-    # than switching the watch off.
+    # One Pokemon of a trade with another player. One with no stamp that the save holds on record ('known') was there
+    # when the connector first saw the save, made before it was installed ('held'); one made outside the game since was
+    # reported as it appeared (a 'new' event with no record). Like the baseline, detail that can't be read is left out
+    # rather than switching the watch off.
     def traded_mon(mon)
       from = mon.instance_variable_get(:@draft_from)
-      out = mon_fields(mon).merge('o' => from.is_a?(Array) && !from.empty? ? from[0].to_s : 'none')
+      out = mon_fields(mon).merge('o' => from.is_a?(Array) && !from.empty? ? from[0].to_s : held_before?(mon) ? 'held' : 'none')
       out.merge(DraftGame.mon_detail(mon)).compact
     rescue StandardError => e
       echoln("Draft fair play: a traded Pokemon unread: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
       out
+    end
+
+    def held_before?(mon)
+      id = DraftGame.mon_id(mon)
+      led = ledger
+      !id.nil? && !led.nil? && led['known'].key?(id)
     end
 
     # A Pokemon's instance variables, each as a copy, to see what the debug screen changed.
