@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.0 - 2026-12-21
+- A trade with another player now reports both Pokemon in full (personal ID, original trainer, IVs and EVs, and where each came from in your save), so the draft bot can check that what you got really came from your partner's linked save.
+- The save's first snapshot and an unconfirmed roster's Pokemon list now include each Pokemon's personal ID and original trainer.
+
 ## 1.20.1 - 2026-12-20
 - Rejuvenation and Reborn: the title menu's "Update Draft Connector" entry shows in red when a connector update is available, as each game shows its own important updates.
 
