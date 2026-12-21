@@ -18,7 +18,8 @@
 # - Play without the connector: each save it writes records the play time and save count; a save loaded later that
 #   has more of either was played (and saved) without the connector, and the difference is reported. A save whose
 #   Pokemon or money differ from what was written was changed outside the game.
-# - Trades: with in-game characters and, where the game has them, with other players.
+# - Trades: with in-game characters and, where the game has them, with other players; a trade with another player
+#   carries both Pokemon in full (personal ID, original trainer, IVs, EVs) and where this save had them from.
 # - The game's files: a digest of its scripts and each mod file, once per launch.
 # - The roster in use: the bitset itself and the message it came from, and once Discord hasn't confirmed it for half
 #   an hour, every Pokemon of the player's it lets battle, in detail, so a roster that differs from the draft's shows
@@ -548,11 +549,25 @@ module DraftWatch
       result
     end
 
+    # A trade with another player carries each Pokemon in full (its personal ID, original trainer, IVs and EVs) and
+    # where this save had it from, so the bot can pair it with the other game's report and tell whether what came
+    # really left that player's linked save; a trade with one of the game's characters needs only what it was.
     def traded(gave, got, with, online)
       fields = { 'with' => with.to_s, 'online' => online }
-      fields['gave'] = mon_fields(gave) if gave
-      fields['got'] = mon_fields(got) if got
+      fields['gave'] = online ? traded_mon(gave) : mon_fields(gave) if gave
+      fields['got'] = online ? traded_mon(got) : mon_fields(got) if got
       note('trade', fields)
+    end
+
+    # One Pokemon of a trade with another player. Like the baseline, detail that can't be read is left out rather
+    # than switching the watch off.
+    def traded_mon(mon)
+      from = mon.instance_variable_get(:@draft_from)
+      out = mon_fields(mon).merge('o' => from.is_a?(Array) && !from.empty? ? from[0].to_s : 'none')
+      out.merge(DraftGame.mon_detail(mon)).compact
+    rescue StandardError => e
+      echoln("Draft fair play: a traded Pokemon unread: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      out
     end
 
     # A Pokemon's instance variables, each as a copy, to see what the debug screen changed.

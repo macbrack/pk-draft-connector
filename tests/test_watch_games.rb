@@ -125,11 +125,17 @@ elsif ARGV[0] == 'tectonic'
   e = take.()
   check("Tectonic: an in-game trade, its keywords passed on", $held_item == :ORANBERRY && e[0]['k'] == 'trade' &&
         e[1]['o'] == 'trade', e.inspect)
-  CableClub.do_trade(0, Owner.new('Josh'), Pokemon.new(:EEVEE, 20).tap { |m| m.remove_instance_variable(:@draft_from) })
+  CableClub.do_trade(0, Owner.new('Josh'), Pokemon.new(:EEVEE, 20).tap { |m|
+    m.remove_instance_variable(:@draft_from)
+    m.owner = Struct.new(:id, :name).new(4242, 'Kim')
+  })
   look.()
   e = take.()
   check("Tectonic: a Cable Club trade, with the other player", e[0]['online'] && e[0]['with'] == 'Josh' &&
         e[1]['o'] == 'online', e.inspect)
+  check("Tectonic: and each Pokemon's original trainer (Pokemon::Owner) and personal ID",
+        e[0]['got']['ot'] == 'Kim' && e[0]['got']['tid'] == 4242 && e[0]['got']['pid'].is_a?(Integer) &&
+        e[0]['gave']['o'].is_a?(String), e[0].inspect)
   Game.save
   $t = 100
   Game.load({})

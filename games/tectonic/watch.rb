@@ -80,7 +80,8 @@ module DraftGame
 
     # One Pokemon in detail (the Chasm plugins' Pokemon.rb): its nickname, nature, ability, held items (it can hold
     # more than one), moves, EVs and stats; Tectonic has no IVs. The game's data (natures, abilities, items, moves) give
-    # their names.
+    # their names. And who it is: its personal ID and its original trainer (Pokemon::Owner) by name and 32-bit ID
+    # (`pid`, `ot`, `tid`), which no trade or evolution changes.
     def mon_detail(pkmn)
       six = ->(v) { v.is_a?(Hash) ? STATS.map { |s| v[s].to_i } : nil }
       moves = pkmn.respond_to?(:moves) && pkmn.moves ? pkmn.moves.compact : []
@@ -92,6 +93,15 @@ module DraftGame
         'iv' => pkmn.respond_to?(:iv) ? six.(pkmn.iv) : nil, 'ev' => pkmn.respond_to?(:ev) ? six.(pkmn.ev) : nil,
         'stats' => %i[totalhp attack defense spatk spdef speed].map { |m| pkmn.respond_to?(m) ? pkmn.send(m).to_i : 0 },
         'shiny' => pkmn.respond_to?(:shiny?) ? pkmn.shiny? == true : nil, 'egg' => egg?(pkmn) }
+        .merge(identity(pkmn))
+    end
+
+    def identity(pkmn)
+      owner = pkmn.respond_to?(:owner) ? pkmn.owner : nil
+      pid = pkmn.respond_to?(:personalID) ? pkmn.personalID : nil
+      tid = owner.respond_to?(:id) ? owner.id : nil
+      { 'pid' => pid.is_a?(Integer) ? pid : nil, 'ot' => owner.respond_to?(:name) ? owner.name.to_s[0, 40] : nil,
+        'tid' => tid.is_a?(Integer) ? tid : nil }
     end
 
     # The items the player has: the bag's pockets and the PC's item storage, each as [name, how many].
