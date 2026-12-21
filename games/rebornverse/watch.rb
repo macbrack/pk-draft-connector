@@ -69,8 +69,10 @@ module DraftGame
       out
     end
 
-    # One Pokemon in detail (Scripts/Pokemon.rb): its nickname, nature, ability, held item, moves, IVs, EVs and stats.
-    # IVs and EVs are kept in the order the bot reads them: HP, Atk, Def, SpA, SpD, Spe (calcStats).
+    # One Pokemon in detail (Scripts/Pokemon.rb): its nickname, nature, ability, held item, moves, IVs, EVs and stats,
+    # and who it is: its personal ID and its original trainer's name and 32-bit ID (`pid`, `ot`, `tid`), which no
+    # trade or evolution changes. IVs and EVs are kept in the order the bot reads them: HP, Atk, Def, SpA, SpD, Spe
+    # (calcStats). Who it is is read as the save keeps it: Rejuvenation's personalID method can return a hidden one.
     def mon_detail(pkmn)
       six = ->(v) { v.is_a?(Array) && v.length >= 6 ? v.first(6).map(&:to_i) : nil }
       moves = pkmn.respond_to?(:moves) && pkmn.moves ? pkmn.moves.compact.map { |m| m.respond_to?(:move) ? m.move : m } : []
@@ -82,6 +84,13 @@ module DraftGame
         'iv' => pkmn.respond_to?(:iv) ? six.(pkmn.iv) : nil, 'ev' => pkmn.respond_to?(:ev) ? six.(pkmn.ev) : nil,
         'stats' => %i[totalhp attack defense spatk spdef speed].map { |m| pkmn.respond_to?(m) ? pkmn.send(m).to_i : 0 },
         'shiny' => pkmn.respond_to?(:isShiny?) ? pkmn.isShiny? == true : nil, 'egg' => egg?(pkmn) }
+        .merge(identity(pkmn))
+    end
+
+    def identity(pkmn)
+      pid, ot, tid = %i[@personalID @ot @trainerID].map { |v| pkmn.instance_variable_get(v) }
+      { 'pid' => pid.is_a?(Integer) ? pid : nil, 'ot' => ot.nil? ? nil : ot.to_s[0, 40],
+        'tid' => tid.is_a?(Integer) ? tid : nil }
     end
 
     # The items the player has: the bag's pockets and the PC's item storage, each as [name, how many].

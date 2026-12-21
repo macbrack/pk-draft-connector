@@ -447,6 +447,7 @@ check("every event has its own id", e.map { |x| x['i'] }.uniq.length == e.length
 check("a trade with an in-game character is reported, and what it gave is from that trade",
       e[0]['k'] == 'trade' && e[0]['with'] == 'Joey' && !e[0]['online'] && e[0]['gave']['s'] == 'BULBASAUR' &&
       e[1]['k'] == 'new' && e[1]['o'] == 'trade' && e[1]['w'] == 'Joey', e.inspect)
+check("and it sends only what each Pokemon was", e[0]['gave'].keys.sort == %w[d f l s], e[0].inspect)
 theirs = Marshal.load(Marshal.dump(Mon.new(:MEW, 30))).tap { |m| m.remove_instance_variable(:@draft_from) }
 Scene_Trade.new('Josh', 1, theirs).execute_trade
 look.()
@@ -454,6 +455,21 @@ e = take.()
 check("an online trade is reported with the other player, and what came is from them",
       e[0]['k'] == 'trade' && e[0]['online'] && e[0]['with'] == 'Josh' && e[1]['o'] == 'online' && e[1]['w'] == 'Josh',
       e.inspect)
+gave, got = e[0]['gave'], e[0]['got']
+check("both Pokemon of an online trade go in full: who they are, IVs, EVs, and where this save had each from",
+      got['pid'] == theirs.personalID && got['tid'] == 111 && got['iv'] == [10] * 6 && got['ev'] == [0] * 6 &&
+      got['o'] == 'online' && gave['s'] == 'RATTATA' && gave['o'] == 'trade' && gave['pid'].is_a?(Integer), e.inspect)
+nameless = Mon.new(:MEW, 5).tap { |m| m.remove_instance_variable(:@draft_from) }
+detail = DraftGame.method(:mon_detail)
+DraftGame.define_singleton_method(:mon_detail) { |_p| raise 'unreadable' }
+part = W.traded_mon(nameless)
+DraftGame.define_singleton_method(:mon_detail, detail)
+W.ledger['known'][nameless.personalID] = 1   # held when the connector first saw the save: made before it was there
+check("a traded Pokemon with no stamp that the save held from the start was held before the connector, not made outside",
+      W.traded_mon(nameless)['o'] == 'held')
+W.ledger['known'].delete(nameless.personalID)
+check("a traded Pokemon whose detail can't be read still goes, without it, and the watch carries on",
+      !W.off && part['s'] == 'MEW' && part['o'] == 'none' && !part.key?('pid'), part.inspect)
 
 # ---- the game's files ----
 require 'tmpdir'
