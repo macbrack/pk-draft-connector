@@ -13,7 +13,9 @@
 # ("qol", "easymode") turns on its codes one by one, so only those are sent as codes, and the packs are sent apart.
 module DraftGame
   BATTLE_MODES = { 3004 => 'AnyGo', 3003 => 'AllGen', 3002 => 'Reborn' }.freeze   # each mode's switch
-  BIG_FIGHTS = [].freeze   # each as the battle names its opponent (opponent_of)
+  # each as the battle names its opponent (opponent_of): the Glass Workstation gauntlet (map 734's event), two masked
+  # fights then Shelly and Cain together, each trainer type used nowhere else (Scripts/Reborn/ttypetext.rb, trainertext.rb)
+  BIG_FIGHTS = ['??? ?????', '??? ????? & ??? ?????', 'Bookworm Shelly & Pretty Boy Cain'].freeze
 
   class << self
     def fair_settings

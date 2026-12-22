@@ -296,6 +296,7 @@ module DraftWatch
         note('fight', { 'vs' => fight['vs'], 'map' => fight['map'], 'difficulty' => fight['settings']['difficulty'],
                         'result' => FIGHT_RESULTS[decision] || 'other' }.compact)
         next if decision != 1
+        fight['switches'] = @switches if @switches.positive?   # taken in it: its win says so (`switched` follows)
         kind = big_fight(fight['vs'])
         @won = kind ? nil : fight
         note('win', win_fields(fight, kind)) if kind
@@ -324,7 +325,7 @@ module DraftWatch
 
     def win_fields(fight, kind)
       { 'vs' => fight['vs'], 'kind' => kind, 'map' => fight['map'], 'difficulty' => fight['settings']['difficulty'],
-        'codes' => fight['settings']['codes'], 'team' => fight['team'] }.compact
+        'codes' => fight['settings']['codes'], 'team' => fight['team'], 'switches' => fight['switches'] }.compact
     end
 
     # Called as a battle starts: the first battle after the settings changed is reported, with them, and the player's

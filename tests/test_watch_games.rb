@@ -33,8 +33,21 @@ if ARGV[0] == 'rejuvenation'
   class PokeBattle_Battle
     def initialize(party2, opponent = nil) @party1, @party2, @opponent = [[]], party2, opponent end
     def pbStartBattle(canlose = false) :fought end
+    def pbSwitchInBetween(indices, lax, cancancel, agent) [$pick] * indices.length end
   end
   DraftHook.install
+  b = PokeBattle_Battle.new([[]], [:foe])
+  taken = -> { DraftWatch.instance_variable_get(:@switches) }
+  $pick = 2
+  b.pbSwitchInBetween([0, 1], true, false, :Replacement)   # a forced replacement after a faint
+  b.pbSwitchInBetween([0], true, false, :Replacement)
+  $pick = -1
+  b.pbSwitchInBetween([0], true, true, :Replacement)       # the Shift offer, declined
+  check("Rejuvenation: a forced replacement or a declined offer is no free switch", taken.() == 0, taken.().inspect)
+  $pick = 2
+  check("Rejuvenation: the Shift offer taken is a free switch, and the pick goes through",
+        b.pbSwitchInBetween([0], true, true, :Replacement) == [2] && taken.() == 1, taken.().inspect)
+  DraftWatch.instance_variable_set(:@switches, 0)
   wild = PokeBattle_Battle.new([[Foe.new(:RATTATA)]])
   check("Rejuvenation: a wild battle starts and names its Pokemon from the foe's party",
         wild.pbStartBattle == :fought && DraftGame.opponent_of(wild) == 'wild RATTATA')

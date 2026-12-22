@@ -1,4 +1,4 @@
-# Fair play in Pokemon Rejuvenation: its difficulty and its codes (the rest is the engine's,
+# Fair play in Pokemon Rejuvenation: its difficulty, its codes and its free switches (the rest is the engine's,
 # games/rebornverse/watch.rb).
 #
 # The difficulty is chosen at the start and kept in the DifficultyModes variable (Rejuv/Battle/Difficulty Modes.rb:
@@ -47,4 +47,16 @@ module DraftGame
       ([main] + aliases).compact.map(&:to_s).uniq
     end
   end
+end
+
+# The Shift style's free switch (Scripts/Battle.rb, pbSwitch's "Handle Shift mode"): as the foe is about to send in
+# its next Pokemon, the player is asked whether to change theirs and picks one through
+# pbSwitchInBetween([0], true, true, :Replacement), its only call that's cancellable (a forced replacement isn't). The
+# game offers it in every single trainer battle: its Battle Style option is saved but never read (@shiftStyle is
+# always true), so there's no style to report, only the switches taken. A cancelled pick (-1) switches nothing.
+DraftHook.around('PokeBattle_Battle', :pbSwitchInBetween, :watch) do |game, indices, lax, cancancel, agent|
+  chosen = game.call(indices, lax, cancancel, agent)
+  pick = chosen.is_a?(Array) ? chosen[0] : chosen
+  DraftWatch.free_switch if indices == [0] && lax && cancancel && agent == :Replacement && pick.is_a?(Integer) && pick >= 0
+  chosen
 end
