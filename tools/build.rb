@@ -46,8 +46,9 @@ GAMES = {
   },
   'tectonic' => {
     title: 'Pokemon Tectonic',
-    sources: %w[core/hook.rb games/tectonic/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb core/watch.rb
-                games/tectonic/battle.rb core/marks.rb games/tectonic/marks.rb games/tectonic/watch.rb],
+    sources: %w[core/hook.rb games/tectonic/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb
+                core/install.rb core/watch.rb games/tectonic/battle.rb core/marks.rb games/tectonic/marks.rb
+                games/tectonic/watch.rb games/tectonic/install.rb],
     # Tectonic's mod system: a folder in Plugins/ with a meta.txt, compiled into Data/PluginScripts.rxdata when the
     # game starts in Debug mode. Requiring Chasm Modding Base loads it after every plugin of the game itself.
     script: 'Plugins/Draft Connector/Draft Connector.rb',

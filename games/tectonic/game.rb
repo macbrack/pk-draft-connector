@@ -7,6 +7,10 @@
 # through its table of the game's numbers and writes the roster in them (poke-drafter docs/game-sync-spec.md,
 # "Species and form numbers").
 module DraftGame
+  PLUGIN = 'Draft Connector'               # the connector's plugin: its Plugins/ folder and its compiled entry
+  PLUGIN_DIR = "Plugins/#{PLUGIN}/"
+  COMPILED = 'Data/PluginScripts.rxdata'   # the plugins as the game runs them, compiled by a Debug start
+
   class << self
     def ready?
       !$Trainer.nil? && !$PokemonStorage.nil?

@@ -176,6 +176,16 @@ elsif ARGV[0] == 'tectonic'
       check("Tectonic: each plugin folder is a mod, the connector's own left out",
             files['mods'].map(&:first) == ['Plugins/Chasm Battle', 'Plugins/Draft Connector Cheats', 'Plugins/My Cheats'] &&
             files['game'].match?(/\A\h{8}\z/), files['mods'].inspect)
+      compiled = lambda do |connector, other = 'b'|
+        File.binwrite('Data/PluginScripts.rxdata', Marshal.dump([['Chasm Battle', { name: 'Chasm Battle' }, [['a.rb', other]]],
+                                                                 ['Draft Connector', { version: connector }, [['c.rb', connector]]]]))
+        DraftGame.game_files['game']
+      end
+      check("Tectonic: the compiled plugins count as the game's, the connector's own entry left out",
+            compiled.('1.21.0') == compiled.('1.22.0') && compiled.('1.21.0') != compiled.('1.21.0', 'cheat') &&
+              compiled.('1.21.0') != files['game'])
+      File.write('Data/PluginScripts.rxdata', 'not compiled plugins')
+      check("Tectonic: a compiled plugins file that can't be read is taken whole", DraftGame.game_files['game'] != files['game'])
       $DEBUG = true
       File.write('Data/PluginScripts.rxdata', 'compiled')
       check("Tectonic: a debug launch that compiled the plugins is the install's setup run", DraftGame.setup_run?)
