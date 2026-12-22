@@ -65,7 +65,11 @@ module DraftRoster
       return if id.nil? || busy? || now < @next_read
       @next_read = now + RETRY_AFTER   # until this read succeeds
       @tried_at = now
-      @thread = Thread.new { take(link, fetch(link, id), now) }
+      @thread = Thread.new do
+        take(link, fetch(link, id), now)
+      rescue StandardError, ScriptError
+        nil   # an exception that escapes a thread stops the game with $DEBUG on
+      end
     end
 
     # The key the roster of a link is kept under (and reported by, `report`): the roster message it names, else for a

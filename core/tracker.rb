@@ -302,6 +302,8 @@ module DraftTracker
         else
           @last_post = now + RETRY_AFTER - MIN_GAP   # the next try waits a minute
         end
+      rescue StandardError, ScriptError
+        nil   # an exception that escapes a thread stops the game with $DEBUG on
       end
     end
   end

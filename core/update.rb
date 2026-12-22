@@ -134,7 +134,7 @@ module DraftUpdate
 
     # The cache: one "<roster key> <version> <block at> <signature>" line per roster read last (DraftRoster.key), signed with the
     # link's secret (DraftRoster.sign) so a requirement lifted by hand, or a file from before signing, is read again
-    # from Discord.
+    # from the bot.
     def cached(link)
       return {} unless File.exist?(CACHE_FILE)
       File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").map(&:split)
@@ -142,7 +142,7 @@ module DraftUpdate
                                      sig == sign(link, id, v, at) }
           .map { |id, v, at, _| [id, [v, at.to_i]] }.to_h
     rescue StandardError
-      {}   # unreadable: read again from Discord (a damaged byte is dropped above)
+      {}   # unreadable: read again from the bot (a damaged byte is dropped above)
     end
 
     def save_cache(roster_id, need, link)
