@@ -24,7 +24,7 @@ module DraftRoster
     def block(party)
       return [] if !keeping? || $Trainer.nil? || !party.is_a?(Array)
       own($Trainer.party).select do |p|
-        next false if p.isEgg? || p.draft_blocked || !party.any? { |q| q.equal?(p) } || battles?(p.dexnum)
+        next false if p.isEgg? || p.draft_blocked || !party.any? { |q| q.equal?(p) } || battles?(p.dexnum, p.form)
         p.draft_blocked = true
       end
     end

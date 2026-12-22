@@ -1,9 +1,11 @@
 # Draft tracker: sends the player's party, boxes and trainer card to the draft bot (macbrack/poke-drafter, `/caught`)
-# whenever they change, as JSON through a Discord webhook (the contract: poke-drafter docs/game-sync-spec.md).
+# whenever they change, as JSON straight to the bot's own address or, from a link file made before the bot had one,
+# through its Discord webhook (the contract: poke-drafter docs/game-sync-spec.md).
 #
 # Off unless the game folder (next to the .exe) has a link file the bot's `/gamelink` hands out
-# (`draft_link*.json`: {"webhook": "...", "trainer": "...", "code": "..."}). The webhook URL is a secret, so it
-# only ever lives in that file, never in this repo. A link belongs to one playthrough: the first time the player
+# (`draft_link*.json`: {"url": "...", "webhook": "...", "trainer": "...", "code": "..."}, with "url" or "webhook" or
+# both: "url" wins). The code (and the webhook URL) are secrets, so they only ever live in that file, never in this
+# repo. A link belongs to one playthrough: the first time the player
 # saves after a new link file arrives, the playthrough they saved claims it by its trainer ID (fixed at new game,
 # shared by every save of that run), noted in `draft_claims.txt`. Saving, not loading, so a player with many saves
 # can look through them without one taking the link. Until then, and in any other playthrough, nothing is sent.
@@ -40,7 +42,7 @@ module DraftTracker
   PNG = "\x89PNG".b
 
   @frames = 0
-  @sent = nil                # fingerprint of the last post Discord accepted
+  @sent = nil                # fingerprint of the last post the bot (or Discord) accepted
   @pending = nil             # fingerprint seen on the last look, waiting to hold still
   @last_post = 0
   @thread = nil
@@ -180,7 +182,9 @@ module DraftTracker
     def read_link(file)
       fields = {}
       File.read(file).scan(/"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)"/) { |k, v| fields[k] = v.gsub(/\\(.)/, '\1') }
-      return nil unless fields['webhook'].to_s.start_with?('https://') && fields['code'].to_s.match?(/\A\S+\z/)
+      fields.delete('url') unless fields['url'].to_s.match?(%r{\Ahttps://[^\s/?#]+[^\s?#]*\z})
+      fields.delete('webhook') unless fields['webhook'].to_s.start_with?('https://')
+      return nil unless (fields['url'] || fields['webhook']) && fields['code'].to_s.match?(/\A\S+\z/)
       fields.merge('mtime' => mtime(file))
     rescue StandardError
       nil   # removed between the listing and the read, or not text (a broken download): skipped, never a fault
@@ -267,6 +271,12 @@ module DraftTracker
         "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}}"
     end
 
+    # Where a link sends `what` (`sync`, `roster`, `package`) straight to the bot, nil for a link file without the
+    # bot's address (made before it had one), which goes through the webhook.
+    def endpoint(link, what)
+      link && link['url'] ? "#{link['url'].sub(%r{/+\z}, '')}/v1/#{what}" : nil
+    end
+
     # The file and its name: gzipped when the engine has Zlib and the client sends binary, plain JSON otherwise
     # (the bot takes both).
     def file_for(json)
@@ -282,13 +292,18 @@ module DraftTracker
       watch, events, sent, led = DraftWatch.payload
       body, name, type = file_for(payload(link, mons, watch))
       note = "#{link['trainer']}: #{mons[0].length} in the party, #{mons[1].length} in the boxes"
+      direct = endpoint(link, 'sync')
       @thread = Thread.new do
-        if DraftHTTP.post_file(link['webhook'], note, body, name, type)
+        answer = direct ? DraftHTTP.post(direct, body, type) : DraftHTTP.post_file(link['webhook'], note, body, name, type)
+        if answer
           DraftWatch.acked(events, sent, led)
           @sent = fp
+          DraftRoster.take(link, answer) if direct   # the bot answers with the roster: no read needed for a while
         else
           @last_post = now + RETRY_AFTER - MIN_GAP   # the next try waits a minute
         end
+      rescue StandardError, ScriptError
+        nil   # an exception that escapes a thread stops the game with $DEBUG on
       end
     end
   end

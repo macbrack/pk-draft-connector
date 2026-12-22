@@ -11,12 +11,13 @@ MacLeod's standards are the same as in macbrack/rejuvenation-plus's AGENTS.md ("
 his craft plugin): cost check first and last, the long-term solution, search before adding, never break what works
 (pin callers with tests first), reproduce bugs with a failing test, finished-product bar, docs in the same change,
 an independent check (club) before delivery, decide or ask. Merge your own PR once CI is green and it passed the
-club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook URL.
+club. Never commit a link file (`draft_link*.json`): it holds the link's secret code (and the bot's webhook URL).
 
 ## Layout (one owner per concept)
 - `core/hook.rb`, `DraftHook`: the one way a hook goes on a game's method (`around`): by alias, reset-safe, prepended
   only where another mod already prepended that method. A class or method missing when the connector loads is skipped; `install` (for the tests) puts on hooks whose stand-ins appeared later.
-- `core/http.rb`, `DraftHTTP`: the only network code. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
+- `core/http.rb`, `DraftHTTP`: the only network code: a POST to the bot's own address (direct sync, a link file's
+  `url`), and the Discord webhook's multipart POST and GET for a link file with only a `webhook`. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
   through each game's `SaveHook` in `game.rb`; never on load), the payload, when to post.
@@ -27,8 +28,10 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
 - `core/install.rb`, `DraftInstall`: updating from the title menu. The offer a roster message carries (an embed beside
   the requirement), kept in `draft_connector.txt`; the release's signed package for this game, fetched from the bot's
   release message and refused unless its signature (`KEY_N`, the `UPDATE_SIGNING_KEY` secret's public half), game,
-  version and every file check out; installing it and closing the game. Each game's `install.rb` adds the menu entry
-  (Rebornverse: `games/rebornverse/install.rb`; Tectonic not yet). Packages are built and signed by `tools/build.rb`.
+  version and every file check out; installing it and closing the game; the title menu entry (`title_menu`). Each
+  game's `install.rb` names its title scene, colours the entry's panel and says what else an update writes
+  (`DraftGame.install_files`: Tectonic rebuilds the connector's entry in `Data/PluginScripts.rxdata`, which the game
+  runs its plugins from outside Debug mode, or tells the player to start once in Debug mode when it can't). Packages are built and signed by `tools/build.rb`.
 - `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every

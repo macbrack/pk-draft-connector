@@ -9,9 +9,9 @@ Aura pack ([macbrack/rejuvenation-plus](https://github.com/macbrack/rejuvenation
 | Box sync | The party, PC boxes and trainer card (badges, ID, money, Pokedex, play time, sprite, whether you have beaten the Champion, and your death tally: party wipes, battles reset or quit in, and wild encounters reset) reach the bot's `/caught` and Trainer info whenever they change, a few seconds after the change settles. Offline play is fine; it catches up later. |
 | Battle blocking | Pokemon whose family the player didn't draft can't be sent out ("...isn't responding!"). With no drafted Pokemon able to fight, the battle is lost. Only the player's own Pokemon count: never a partner's or a lent team. Link and online battles with a friend's game block nothing. |
 | Draft marks | By default a gold check on the player's drafted Pokemon and a red X on the ones they can't use, in the PC and summary, and a banner on wild Pokemon they can catch (Rejuvenation and Reborn: DRAFTED or UNDRAFTED; Tectonic: the check or red X after the level). Each save can pick Both (the default), Checks (only the gold checks and DRAFTED), Red X (only the red X's and UNDRAFTED) or Hide (no PC or summary marks; battles keep DRAFTED). Rejuvenation: the PC box menu's "Draft Marks"; Reborn: Options, "Draft Checks"; Tectonic: Options, User Interface Options, "Draft Checks". |
-| Updating in the game | Rejuvenation and Reborn: when the draft bot has a newer connector, the title screen shows "Update Draft Connector", just above New Game. Choosing it downloads the update from the bot, checks it really is this project's release, puts it in place and closes the game; start it again to play on the new version. It needs a game link (the bot's `/gamelink`). |
+| Updating in the game | Every game: when the draft bot has a newer connector, the title screen shows "Update Draft Connector", just above New Game. Choosing it downloads the update from the bot, checks it really is this project's release, puts it in place and closes the game; start it again to play on the new version. It needs a game link (the bot's `/gamelink`). |
 | Updates | When a draft requires the newest connector (the bot's `/fairplay require_update:`), a game on an older one says so on the overworld as soon as it learns of the new release, each time the game starts and after every battle. An hour after the release the player's own Pokemon can't battle until they install it (`/connector` in Discord gets it). Nothing outside battle changes. |
-| Fair play | For prized leagues: the bot's admins see what the game saw, flagged in their own channel (`/fairplay` in the bot). The debug menu and what it made or changed (Pokemon, money, badges, items), Pokemon from nowhere or duplicated, debug mode, the game's difficulty (Reborn: the AllGen mod's Battle Mode and the Battle Style, Shift or Set) and codes (and the first battle after they change), each battle in which the player took Shift's free switch (Reborn), every trainer battle with the difficulty it was fought on (so a league can see play off its hard mode), every gym, Elite Four and Champion win with the team that won it and the difficulty it was won on, the badges the player had at each report, play and saves made without the connector, a save changed outside the game, trades with other players, undrafted Pokemon taken into a battle, and mod files or game scripts the league hasn't approved. Trades with the game's own characters, gifts, eggs and evolutions are the game's own and never flagged. Nothing is blocked or changed; it catches casual cheating, not someone who edits the mod. |
+| Fair play | For prized leagues: the bot's admins see what the game saw, flagged in their own channel (`/fairplay` in the bot). The debug menu and what it made or changed (Pokemon, money, badges, items), Pokemon from nowhere or duplicated, debug mode, the game's difficulty (Reborn: the AllGen mod's Battle Mode and the Battle Style, Shift or Set) and codes (and the first battle after they change), each battle in which the player took Shift's free switch (Reborn, and Rejuvenation, which offers it whatever its Battle Style option says), every trainer battle with the difficulty it was fought on (so a league can see play off its hard mode), every gym, Elite Four and Champion win (and Reborn's Glass Workstation gauntlet) with the team that won it, the difficulty it was won on and any free switches taken in it, the badges the player had at each report, play and saves made without the connector, a save changed outside the game, trades with other players, undrafted Pokemon taken into a battle, and mod files or game scripts the league hasn't approved. Trades with the game's own characters, gifts, eggs and evolutions are the game's own and never flagged. Nothing is blocked or changed; it catches casual cheating, not someone who edits the mod. |
 
 Nothing happens until the game folder has a link file from the bot, so the mod is safe to keep installed.
 
@@ -19,9 +19,9 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 
 | Game | Status | Install |
 |---|---|---|
-| Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
-| Pokemon Reborn | Everything above (Episode 19.5, with or without the AllGen mod) | Download `draft-connector-reborn.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
-| Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
+| Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pk-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Reborn | Everything above (Episode 19.5, with or without the AllGen mod) | Download `draft-connector-reborn.zip` from the [latest release](https://github.com/macbrack/pk-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pk-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 
 Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. Load your draft
@@ -29,17 +29,18 @@ save and save the game once: the playthrough you save first claims the link. Loa
 them does nothing, and other playthroughs in the folder send nothing, even when saved. A new `/gamelink` replaces the
 old file and waits for a save again.
 
-**Updating**: in Rejuvenation and Reborn, choose "Update Draft Connector" on the title screen (it shows while a
-newer one is out). Otherwise unzip the new release over the old one (`/connector` in the bot's Discord hands out the
-newest; in Tectonic, then start once with `Debug Game.bat` again). Connectors before the title screen updater
-(1.15 and older) are updated by hand once. **With the Aura pack** (releases after 1.6.0) install
+**Updating**: choose "Update Draft Connector" on the title screen (it shows while a newer one is out); Tectonic needs
+no `Debug Game.bat` for it, since the updater rebuilds the connector's entry in the game's compiled plugins. Otherwise
+unzip the new release over the old one (`/connector` in the bot's Discord hands out the newest; in Tectonic, then
+start once with `Debug Game.bat` again). Connectors without the title screen updater (Rejuvenation and Reborn 1.15
+and older, Tectonic 1.21 and older) are updated by hand once. **With the Aura pack** (releases after 1.6.0) install
 both, the pack first; Aura 1.6.0 and older have their own copy of the draft code, so update Aura first. Updating
 Aura sets the old `patch` folder aside, so unzip the connector again after it.
 
 ## Developing
 
 The sync code is written once and shared: `core/` holds what every Essentials game uses (link files and claims, the
-payload, the webhook client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
+payload, the network client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
 and its marks; `games/rebornverse/` holds what Reborn and Rejuvenation share, as they run the same engine. `assets/` holds the pictures every game uses. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
 `docs/game-sync-spec.md`.
 

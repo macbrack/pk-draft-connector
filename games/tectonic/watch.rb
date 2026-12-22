@@ -16,7 +16,7 @@ module DraftGame
     # Whether this launch compiled the plugins (Data/PluginScripts.rxdata written as the game started).
     def setup_run?
       return @setup_run unless @setup_run.nil?
-      file = 'Data/PluginScripts.rxdata'
+      file = COMPILED
       @setup_run = debug? && File.file?(file) && (LAUNCHED - File.mtime(file)).abs < 120
     end
 
@@ -158,17 +158,29 @@ module DraftGame
     end
 
     # The game's scripts (Data/Scripts.rxdata and the compiled plugins) as one digest, and each plugin folder as one:
-    # a mod is a plugin folder, so a new or changed folder shows. The connector's own folder isn't listed: the post
-    # carries its version.
+    # a mod is a plugin folder, so a new or changed folder shows. The connector's own folder isn't listed, nor its
+    # entry in the compiled plugins (every connector version rewrites it): the post carries its version.
     def game_files
-      game = %w[Data/Scripts.rxdata Data/PluginScripts.rxdata].select { |f| File.file?(f) }
-                                                              .map { |f| "#{f}=#{DraftWatch.file_digest(f)}" }.join("\n")
+      game = [['Data/Scripts.rxdata', DraftWatch.file_digest('Data/Scripts.rxdata')],
+              [COMPILED, compiled_digest]].select { |f, _| File.file?(f) }.map { |f, d| "#{f}=#{d}" }.join("\n")
       mods = Dir.glob('Plugins/*/').sort.reject { |d| d == 'Plugins/Draft Connector/' }.map do |dir|
         files = Dir.glob("#{dir}**/*").sort.select { |f| File.file?(f) }
         listing = files.map { |f| "#{f}=#{DraftWatch.file_digest(f)}" }.join("\n")
         [dir.chomp('/'), format('%08x', DraftWatch.crc(listing))]
       end
       { 'game' => format('%08x', DraftWatch.crc(game)), 'mods' => mods }
+    end
+
+    # The compiled plugins' digest without the connector's own entry, so players on the same game and mods match
+    # whichever connector version they run. A file that isn't the game's compiled plugins is taken whole.
+    def compiled_digest
+      return nil unless File.file?(COMPILED)
+      plugins = File.open(COMPILED, 'rb') { |f| Marshal.load(f) }
+      return DraftWatch.file_digest(COMPILED) unless plugins.is_a?(Array)
+      data = Marshal.dump(plugins.reject { |p| p.is_a?(Array) && p[0] == PLUGIN })
+      format('%08x-%x', DraftWatch.crc(data), data.bytesize)
+    rescue StandardError, TypeError, ArgumentError
+      DraftWatch.file_digest(COMPILED)
     end
   end
 end

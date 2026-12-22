@@ -2,12 +2,14 @@
 # games/<game>/install.rb) downloads the newest release from the draft bot, checks it was signed by this repo's
 # release, puts its files in place and closes the game, which starts on the new version.
 #
-# Where it comes from: the bot posts each release once through the game sync webhook, as one message with a package
-# per game attached (`draft-connector-<game>.update`), and every roster message (core/roster.rb) carries an embed
+# Where it comes from: every roster the bot sends (core/roster.rb) offers the newest release, as a line after it from
+# the bot's own address, an embed on the roster message through the webhook:
 #
-#   draft-connector v1 <version> <package message id>
+#   draft-connector v1 <version> <where>
 #
-# naming it. The repo is private and the webhook is in every player's link file, so neither GitHub nor Discord is
+# A link with the bot's address fetches the package for this game (`draft-connector-<game>.update`) from it (<where>
+# is `package`); an older link from the message the bot posted it with through the webhook (<where> is its id). The
+# repo is private, the bot's address is public and the webhook is in every player's link file, so none of them is
 # trusted: the package is signed by the release workflow (tools/build.rb, `package`) and only a package whose
 # signature checks out against KEY, for this game and newer than this connector, is installed. Nothing on disk
 # changes otherwise.
@@ -35,7 +37,7 @@ module DraftInstall
   DIGEST_INFO = ['3031300d060960864801650304020105000420'].pack('H*')   # SHA-256's, RFC 8017 section 9.2
   SAFE_PATH = %r{\A(?!/)(?![A-Za-z]:)(?:[A-Za-z0-9 _.-]+/)*[A-Za-z0-9 _.-]+\z}
 
-  @offer = nil               # [version, package message id, link code] read last, or nil
+  @offer = nil               # [version, where (`package` or a message id), link code] read last, or nil
   @thread = nil
 
   class << self
@@ -47,9 +49,10 @@ module DraftInstall
       defined?(DRAFT_CONNECTOR_GAME) ? DRAFT_CONNECTOR_GAME : nil
     end
 
-    # The offer in a roster message's JSON (Discord's answer), nil when it carries none.
+    # The offer in the bot's answer with the roster (its own lines, or a roster message's JSON), nil when it carries
+    # none.
     def parse(body)
-      m = body.to_s.match(/"description"\s*:\s*"#{Regexp.escape(PREFIX)}(\d+\.\d+\.\d+) (\d+)"/)
+      m = body.to_s.match(/(?:^|"description"\s*:\s*")#{Regexp.escape(PREFIX)}(\d+\.\d+\.\d+) (\d+|package)(?:"|\r?$)/)
       m && [m[1], m[2]]
     end
 
@@ -74,15 +77,15 @@ module DraftInstall
       !have.nil? && !want.nil? && (have <=> want) == -1
     end
 
-    # Once as the game starts (the connector loads before the title screen): read a roster message on a background
-    # thread for a release out since the last session. Never raises.
+    # Once as the game starts (the connector loads before the title screen): read a roster on a background thread for
+    # a release out since the last session. Never raises.
     def look
-      link = DraftTracker.links.find { |l| l['roster'].to_s.match?(/\A\d+\z/) }
+      link = DraftTracker.links.find { |l| DraftRoster.key(l) }
       return if link.nil? || game.nil?
-      url = message_url(link, link['roster'])
+      id = DraftRoster.key(link)
       code = link['code']
       @thread = Thread.new do
-        read(DraftHTTP.get(url).to_s, code)
+        read(DraftRoster.fetch(link, id).to_s, code)
       rescue StandardError
         nil   # an exception that escapes a thread stops the game with $DEBUG on
       end
@@ -90,9 +93,6 @@ module DraftInstall
       nil
     end
 
-    def message_url(link, id)
-      "#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}"
-    end
 
     # The title menu's choice: asks, downloads on a background thread while a message says so, then installs and
     # closes the game. On the game's thread; every failure is told and changes nothing.
@@ -112,9 +112,11 @@ module DraftInstall
       wait(worker, _INTL("Downloading the Pokémon Draft Connector {1}...", version))
       files = result
       return say(failure(files)) unless files.is_a?(Array)
+      files, start = DraftGame.install_files(files, @installed)
       written = put(files)
       return say(failure(written)) unless written == :ok
-      say(_INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.", @installed))
+      say(start || _INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.",
+                         @installed))
       exit
     rescue StandardError => e
       echoln("Draft install failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
@@ -126,11 +128,16 @@ module DraftInstall
       return :no_offer if offer.nil?
       link = DraftTracker.links.find { |l| l['code'] == offer[2] } || DraftTracker.links.first
       return :no_link if link.nil?
-      body = DraftHTTP.get(message_url(link, offer[1]))
-      return :download if body.nil?
-      url = attachment_url(body, format(PACKAGE, game))
-      return :no_package if url.nil?
-      text = DraftHTTP.get(url)
+      text = if (direct = DraftTracker.endpoint(link, 'package'))
+               DraftHTTP.post(direct, "#{link['code']}\n#{game}", 'text/plain')
+             else
+               return :no_link unless offer[1].match?(/\A\d+\z/) && link['webhook']
+               body = DraftHTTP.get("#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{offer[1]}")
+               return :download if body.nil?
+               url = attachment_url(body, format(PACKAGE, game))
+               return :no_package if url.nil?
+               DraftHTTP.get(url)
+             end
       return :download if text.nil?
       unpack(text)
     end
@@ -237,6 +244,38 @@ module DraftInstall
       Dir.mkdir(dir)
     end
 
+    # The title menu's entry, on the game's title scene class (`scene`, named): shown while there's a newer connector
+    # to install, just above "New Game", as each game shows its own updates near the top.
+    #
+    # Each game's load screen builds its commands (Rejuvenation also an id per command) and then works out what a
+    # choice means from its own numbering. So the game's lists are never changed: the scene is shown a copy with the
+    # entry in it, and pbChoose, asked with the game's list, picks from the copy and answers in the game's numbering.
+    # The entry itself runs the update and stays on the menu. Each game's install.rb colours the entry's panel.
+    def title_menu(scene)
+      DraftHook.around(scene, :pbStartScene, :install) do |game, commands, second, *rest|
+        @draft_menu = nil
+        version = DraftInstall.available
+        if version && commands.is_a?(Array)
+          at = commands.index(_INTL("New Game")) || commands.length
+          shown = commands.dup.insert(at, DraftInstall.menu_entry = _INTL("Update Draft Connector: {1}", version))
+          second = second.dup.insert(at, :DraftConnector) if second.is_a?(Array)   # Rejuvenation's ids
+          @draft_menu = [commands, shown, at]
+          commands = shown
+        end
+        game.call(commands, second, *rest)
+      end
+
+      DraftHook.around(scene, :pbChoose, :install) do |game, commands, *rest|
+        menu = @draft_menu
+        return game.call(commands, *rest) unless menu && commands.equal?(menu[0])
+        loop do
+          index = game.call(menu[1], *rest)
+          return index > menu[2] ? index - 1 : index unless index == menu[2]
+          DraftInstall.run
+        end
+      end
+    end
+
     def failure(why)
       case why
       when :no_offer, :no_link, :no_package
@@ -255,15 +294,22 @@ module DraftInstall
 
     # The engine's message box over the title screen while `worker` runs, kept drawing so the game doesn't freeze.
     def wait(worker, text)
-      window = Kernel.respond_to?(:pbCreateMessageWindow) ? Kernel.pbCreateMessageWindow : nil
-      Kernel.pbMessageDisplay(window, "#{text}\\wtnp[0]") if window && Kernel.respond_to?(:pbMessageDisplay)
+      window = engine(:pbCreateMessageWindow)
+      engine(:pbMessageDisplay, window, "#{text}\\wtnp[0]") if window
       while worker.alive?
         Graphics.update
         Input.update
         window.update if window.respond_to?(:update)
       end
     ensure
-      Kernel.pbDisposeMessageWindow(window) if window && Kernel.respond_to?(:pbDisposeMessageWindow)
+      engine(:pbDisposeMessageWindow, window) if window
+    end
+
+    # One of the engine's message functions: Kernel's in the Rebornverse games, a top-level method (private to every
+    # object) in Tectonic. nil when the game has neither.
+    def engine(name, *args)
+      return Kernel.send(name, *args) if Kernel.respond_to?(name)
+      respond_to?(name, true) ? send(name, *args) : nil
     end
 
     def say(text)
@@ -274,11 +320,11 @@ module DraftInstall
       Kernel.respond_to?(:pbConfirmMessage) ? Kernel.pbConfirmMessage(text) : pbConfirmMessage(text)
     end
 
-    # The cache: "<version> <package message id> <link code>".
+    # The cache: "<version> <where> <link code>".
     def cached
       return nil unless File.exist?(CACHE_FILE)
       v, id, code = File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split
-      DraftUpdate.version(v) && id.to_s.match?(/\A\d+\z/) ? [v, id, code.to_s] : nil
+      DraftUpdate.version(v) && id.to_s.match?(/\A(\d+|package)\z/) ? [v, id, code.to_s] : nil
     rescue StandardError
       nil
     end

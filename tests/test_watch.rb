@@ -372,6 +372,15 @@ e = take.()
 check("an Elite Four member and the Champion are reported as they're beaten",
       e.map { |x| [x['k'], x['kind'], x['vs']] } == [%w[win elite4 Elite\ Four\ Wind\ Maiden\ Heather],
                                                       %w[win champion Reborn\ Champion\ Ame]], e.inspect)
+PokeBattle_Battle.new([Foe.new('?????', '???')], []).pbStartBattle
+PokeBattle_Battle.new([Foe.new('?????', '???'), Foe.new('?????', '???')], []).pbStartBattle
+PokeBattle_Battle.new([Foe.new('Shelly', 'Bookworm'), Foe.new('Cain', 'Pretty Boy')], []).pbStartBattle
+PokeBattle_Battle.new([Foe.new('Lin', 'Meteor Champion')], []).pbStartBattle
+e = take.()
+check("the Glass Workstation gauntlet's three fights are big fights, and Lin the Champion",
+      e.select { |x| x['k'] == 'win' }.map { |x| [x['kind'], x['vs']] } ==
+        [['boss', '??? ?????'], ['boss', '??? ????? & ??? ?????'], ['boss', 'Bookworm Shelly & Pretty Boy Cain'],
+         ['champion', 'Meteor Champion Lin']], e.inspect)
 PokeBattle_Battle.new([Foe.new('Lin', 'Meteor Champion')], [], true).pbStartBattle
 check("never a battle against another player's game", events.().empty?, events.().inspect)
 
@@ -400,6 +409,10 @@ check("each battle's free switches are one event: who, how many, the difficulty"
 PokeBattle_Battle.new([Foe.new('Bennett', 'Ace Trainer')], []).pbStartBattle { |b| b.pbSwitchPlayer(0, true, true) }
 check("Set style offers none, so nothing's counted", events.().none? { |x| x['k'] == 'free_switch' }, events.().inspect)
 take.()
+PokeBattle_Battle.new([Foe.new('Heather', 'Elite Four Wind Maiden')], []).tap(&shift).pbStartBattle { |b| b.pbSwitchPlayer(0, true, true) }
+e = take.()
+check("a win says the free switches taken in it", e.map { |x| [x['k'], x['switches'] || x['n']] } ==
+      [['win', 1], ['free_switch', 1]], e.inspect)
 $t = 3600   # the saves below start from the play time they did
 
 # ---- saving and loading ----

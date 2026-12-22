@@ -33,8 +33,21 @@ if ARGV[0] == 'rejuvenation'
   class PokeBattle_Battle
     def initialize(party2, opponent = nil) @party1, @party2, @opponent = [[]], party2, opponent end
     def pbStartBattle(canlose = false) :fought end
+    def pbSwitchInBetween(indices, lax, cancancel, agent) [$pick] * indices.length end
   end
   DraftHook.install
+  b = PokeBattle_Battle.new([[]], [:foe])
+  taken = -> { DraftWatch.instance_variable_get(:@switches) }
+  $pick = 2
+  b.pbSwitchInBetween([0, 1], true, false, :Replacement)   # a forced replacement after a faint
+  b.pbSwitchInBetween([0], true, false, :Replacement)
+  $pick = -1
+  b.pbSwitchInBetween([0], true, true, :Replacement)       # the Shift offer, declined
+  check("Rejuvenation: a forced replacement or a declined offer is no free switch", taken.() == 0, taken.().inspect)
+  $pick = 2
+  check("Rejuvenation: the Shift offer taken is a free switch, and the pick goes through",
+        b.pbSwitchInBetween([0], true, true, :Replacement) == [2] && taken.() == 1, taken.().inspect)
+  DraftWatch.instance_variable_set(:@switches, 0)
   wild = PokeBattle_Battle.new([[Foe.new(:RATTATA)]])
   check("Rejuvenation: a wild battle starts and names its Pokemon from the foe's party",
         wild.pbStartBattle == :fought && DraftGame.opponent_of(wild) == 'wild RATTATA')
@@ -176,6 +189,16 @@ elsif ARGV[0] == 'tectonic'
       check("Tectonic: each plugin folder is a mod, the connector's own left out",
             files['mods'].map(&:first) == ['Plugins/Chasm Battle', 'Plugins/Draft Connector Cheats', 'Plugins/My Cheats'] &&
             files['game'].match?(/\A\h{8}\z/), files['mods'].inspect)
+      compiled = lambda do |connector, other = 'b'|
+        File.binwrite('Data/PluginScripts.rxdata', Marshal.dump([['Chasm Battle', { name: 'Chasm Battle' }, [['a.rb', other]]],
+                                                                 ['Draft Connector', { version: connector }, [['c.rb', connector]]]]))
+        DraftGame.game_files['game']
+      end
+      check("Tectonic: the compiled plugins count as the game's, the connector's own entry left out",
+            compiled.('1.21.0') == compiled.('1.22.0') && compiled.('1.21.0') != compiled.('1.21.0', 'cheat') &&
+              compiled.('1.21.0') != files['game'])
+      File.write('Data/PluginScripts.rxdata', 'not compiled plugins')
+      check("Tectonic: a compiled plugins file that can't be read is taken whole", DraftGame.game_files['game'] != files['game'])
       $DEBUG = true
       File.write('Data/PluginScripts.rxdata', 'compiled')
       check("Tectonic: a debug launch that compiled the plugins is the install's setup run", DraftGame.setup_run?)

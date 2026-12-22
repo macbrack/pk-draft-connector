@@ -222,7 +222,7 @@ module DraftWatch
     # Like the baseline, Pokemon that can't be read are left out rather than switching the watch off.
     def roster_mons
       DraftGame.places.flat_map do |place, held|
-        held.reject { |p| DraftGame.egg?(p) || !DraftRoster.drafted?(DraftGame.entry(p)[0]) }
+        held.reject { |p| DraftGame.egg?(p) || !DraftRoster.drafted?(*DraftGame.entry(p).values_at(0, 2)) }
             .map { |p| mon_fields(p).merge(DraftGame.mon_detail(p)).merge('at' => place.to_s).compact }
       end.first(ROSTER_MONS)
     rescue StandardError => e
@@ -296,6 +296,7 @@ module DraftWatch
         note('fight', { 'vs' => fight['vs'], 'map' => fight['map'], 'difficulty' => fight['settings']['difficulty'],
                         'result' => FIGHT_RESULTS[decision] || 'other' }.compact)
         next if decision != 1
+        fight['switches'] = @switches if @switches.positive?   # taken in it: its win says so (`switched` follows)
         kind = big_fight(fight['vs'])
         @won = kind ? nil : fight
         note('win', win_fields(fight, kind)) if kind
@@ -324,7 +325,7 @@ module DraftWatch
 
     def win_fields(fight, kind)
       { 'vs' => fight['vs'], 'kind' => kind, 'map' => fight['map'], 'difficulty' => fight['settings']['difficulty'],
-        'codes' => fight['settings']['codes'], 'team' => fight['team'] }.compact
+        'codes' => fight['settings']['codes'], 'team' => fight['team'], 'switches' => fight['switches'] }.compact
     end
 
     # Called as a battle starts: the first battle after the settings changed is reported, with them, and the player's
@@ -347,7 +348,7 @@ module DraftWatch
       return unless DraftRoster.in_force?
       @warned ||= {}
       team = DraftRoster.own(DraftGame.party).reject do |p|
-        DraftGame.egg?(p) || DraftRoster.drafted?(DraftGame.entry(p)[0]) || @warned[DraftGame.mon_id(p) || p.object_id]
+        DraftGame.egg?(p) || DraftRoster.drafted?(*DraftGame.entry(p).values_at(0, 2)) || @warned[DraftGame.mon_id(p) || p.object_id]
       end
       return if team.empty?
       team.each { |p| @warned[DraftGame.mon_id(p) || p.object_id] = true }

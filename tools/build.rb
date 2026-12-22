@@ -46,8 +46,9 @@ GAMES = {
   },
   'tectonic' => {
     title: 'Pokemon Tectonic',
-    sources: %w[core/hook.rb games/tectonic/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb core/watch.rb
-                games/tectonic/battle.rb core/marks.rb games/tectonic/marks.rb games/tectonic/watch.rb],
+    sources: %w[core/hook.rb games/tectonic/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb
+                core/install.rb core/watch.rb games/tectonic/battle.rb core/marks.rb games/tectonic/marks.rb
+                games/tectonic/watch.rb games/tectonic/install.rb],
     # Tectonic's mod system: a folder in Plugins/ with a meta.txt, compiled into Data/PluginScripts.rxdata when the
     # game starts in Debug mode. Requiring Chasm Modding Base loads it after every plugin of the game itself.
     script: 'Plugins/Draft Connector/Draft Connector.rb',
@@ -70,7 +71,7 @@ def script_for(game, spec, version)
     "# ---- #{src} ----\n#{File.read(path, encoding: 'utf-8')}"
   end
   "# Pokemon Draft Connector #{version} for #{spec[:title]}: syncs the party, boxes and trainer card with the\n" \
-    "# draft bot and keeps undrafted Pokemon out of battle. Built from macbrack/pokemon-draft-connector by\n" \
+    "# draft bot and keeps undrafted Pokemon out of battle. Built from macbrack/pk-draft-connector by\n" \
     "# tools/build.rb; edit the sources there, never this file.\n\n" \
     "DRAFT_CONNECTOR_VERSION = #{version.dump} unless defined?(DRAFT_CONNECTOR_VERSION)\n" \
     "DRAFT_CONNECTOR_GAME = #{game.dump} unless defined?(DRAFT_CONNECTOR_GAME)\n\n#{parts.join("\n")}"
@@ -79,7 +80,7 @@ end
 # Tectonic's plugin description (Essentials' PluginManager reads Name, Version, Requires, Credits).
 def meta_for(version)
   "Name      = Draft Connector\nVersion   = #{version}\nRequires  = Chasm Modding Base\n" \
-    "Credits   = macbrack/pokemon-draft-connector\n"
+    "Credits   = macbrack/pk-draft-connector\n"
 end
 
 def build(game, spec, out, version)
