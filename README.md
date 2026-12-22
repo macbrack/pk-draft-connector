@@ -19,9 +19,9 @@ Nothing happens until the game folder has a link file from the bot, so the mod i
 
 | Game | Status | Install |
 |---|---|---|
-| Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
-| Pokemon Reborn | Everything above (Episode 19.5, with or without the AllGen mod) | Download `draft-connector-reborn.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
-| Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pokemon-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
+| Pokemon Rejuvenation | Everything above | Download `draft-connector-rejuvenation.zip` from the [latest release](https://github.com/macbrack/pk-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Reborn | Everything above (Episode 19.5, with or without the AllGen mod) | Download `draft-connector-reborn.zip` from the [latest release](https://github.com/macbrack/pk-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `patch/Mods/zzzz_draft_connector.rb` and `patch/Graphics/Pictures/Draft/`. |
+| Pokemon Tectonic | Everything above | Download `draft-connector-tectonic.zip` from the [latest release](https://github.com/macbrack/pk-draft-connector/releases/latest) and unzip it into the game folder (next to `Game.exe`). It adds `Plugins/Draft Connector/` and `Graphics/Pictures/Draft/`. Then start the game once with `Debug Game.bat`, which builds the game's plugins; after that `Game.exe` loads it too. |
 | Pokemon Unbound | Planned (an mGBA script and a small companion app) | |
 
 Then, in Discord, run the bot's `/gamelink` and save the file it sends into the same game folder. Load your draft
