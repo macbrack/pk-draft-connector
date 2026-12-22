@@ -30,7 +30,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook 
   version and every file check out; installing it and closing the game; the title menu entry (`title_menu`). Each
   game's `install.rb` names its title scene, colours the entry's panel and says what else an update writes
   (`DraftGame.install_files`: Tectonic rebuilds the connector's entry in `Data/PluginScripts.rxdata`, which the game
-  runs its plugins from outside Debug mode). Packages are built and signed by `tools/build.rb`.
+  runs its plugins from outside Debug mode, or tells the player to start once in Debug mode when it can't). Packages are built and signed by `tools/build.rb`.
 - `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every

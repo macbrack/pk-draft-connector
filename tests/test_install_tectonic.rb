@@ -52,8 +52,8 @@ Dir.mktmpdir do |folder|
     # Rebuilding the compiled plugins
     write_game(compiled_plugins)
     before = read_compiled
-    written = DraftGame.install_files(files, '1.16.0')
-    check("the update also writes the compiled plugins, last", written[0...-1] == files &&
+    written, start = DraftGame.install_files(files, '1.16.0')
+    check("the update also writes the compiled plugins, last", start.nil? && written[0...-1] == files &&
           written.last.first == 'Data/PluginScripts.rxdata')
     check("putting it in place", I.put(written) == :ok && File.binread(SCRIPT_PATH) == NEW_SCRIPT &&
           Dir.glob('**/*.draft{new,old}').empty?)
@@ -68,12 +68,14 @@ Dir.mktmpdir do |folder|
           after.map(&:first) == before.map(&:first) && after[0] == before[0] && after[2] == before[2])
 
     write_game(compiled_plugins(false))
-    check("a game whose compiled plugins don't have the connector gets the package alone (Debug compiles it)",
-          DraftGame.install_files(files, '1.16.0') == files)
+    alone, start = DraftGame.install_files(files, '1.16.0')
+    check("compiled plugins without the connector get the package alone, and the player starts once in Debug",
+          alone == files && start.include?('Debug Game.bat'))
     write_game('not marshal data')
-    check("compiled plugins that can't be read stop the update", DraftGame.install_files(files, '1.16.0').nil?)
+    alone, start = DraftGame.install_files(files, '1.16.0')
+    check("and so do compiled plugins that can't be read", alone == files && start.include?('Debug Game.bat'))
     check("a package without the plugin's script changes no compiled plugins",
-          DraftGame.install_files([['Graphics/x.png', 'png']], '1.16.0') == [['Graphics/x.png', 'png']])
+          DraftGame.install_files([['Graphics/x.png', 'png']], '1.16.0') == [[['Graphics/x.png', 'png']], nil])
 
     # The whole run, from the title menu's choice
     File.write('draft_link-Aby.json', '{"webhook":"https://discord.test/api/webhooks/1/tok","trainer":"Aby",' \
@@ -91,12 +93,24 @@ Dir.mktmpdir do |folder|
     end
     module Graphics; def self.update; end; end
     module Input; def self.update; end; end
+    # Tectonic's message window functions are top-level methods (Messages.rb), not Kernel's.
+    $windows = []
+    def pbCreateMessageWindow() $windows << [:open]; :window end
+    def pbMessageDisplay(window, text) $windows << [:show, window, text] end
+    def pbDisposeMessageWindow(window) $windows << [:close, window] end
 
     write_game('not marshal data')
-    I.run
-    check("compiled plugins that can't be read are told, and nothing changes",
-          $said.last.include?("couldn't be written") && File.read(SCRIPT_PATH) == 'old connector' &&
+    begin
+      I.run
+    rescue SystemExit
+      nil
+    end
+    check("compiled plugins that can't be read: the plugin goes in and the player is told to start in Debug once",
+          $said.last.include?('Debug Game.bat') && File.binread(SCRIPT_PATH) == NEW_SCRIPT &&
             File.binread('Data/PluginScripts.rxdata') == 'not marshal data')
+    check("the download shows the game's own message window meanwhile",
+          $windows.first == [:open] && $windows[1][0..1] == [:show, :window] &&
+            $windows[1][2].include?('Downloading') && $windows[2] == [:close, :window], $windows.inspect)
 
     write_game(compiled_plugins)
     exited = false

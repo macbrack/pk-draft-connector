@@ -112,11 +112,11 @@ module DraftInstall
       wait(worker, _INTL("Downloading the Pokémon Draft Connector {1}...", version))
       files = result
       return say(failure(files)) unless files.is_a?(Array)
-      files = DraftGame.install_files(files, @installed)
-      return say(failure(:write)) if files.nil?
+      files, start = DraftGame.install_files(files, @installed)
       written = put(files)
       return say(failure(written)) unless written == :ok
-      say(_INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.", @installed))
+      say(start || _INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.",
+                         @installed))
       exit
     rescue StandardError => e
       echoln("Draft install failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
@@ -289,15 +289,22 @@ module DraftInstall
 
     # The engine's message box over the title screen while `worker` runs, kept drawing so the game doesn't freeze.
     def wait(worker, text)
-      window = Kernel.respond_to?(:pbCreateMessageWindow) ? Kernel.pbCreateMessageWindow : nil
-      Kernel.pbMessageDisplay(window, "#{text}\\wtnp[0]") if window && Kernel.respond_to?(:pbMessageDisplay)
+      window = engine(:pbCreateMessageWindow)
+      engine(:pbMessageDisplay, window, "#{text}\\wtnp[0]") if window
       while worker.alive?
         Graphics.update
         Input.update
         window.update if window.respond_to?(:update)
       end
     ensure
-      Kernel.pbDisposeMessageWindow(window) if window && Kernel.respond_to?(:pbDisposeMessageWindow)
+      engine(:pbDisposeMessageWindow, window) if window
+    end
+
+    # One of the engine's message functions: Kernel's in the Rebornverse games, a top-level method (private to every
+    # object) in Tectonic. nil when the game has neither.
+    def engine(name, *args)
+      return Kernel.send(name, *args) if Kernel.respond_to?(name)
+      respond_to?(name, true) ? send(name, *args) : nil
     end
 
     def say(text)

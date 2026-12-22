@@ -4,24 +4,30 @@ DraftInstall.title_menu('PokemonLoad_Scene')
 
 module DraftGame
   class << self
-    # The files an update writes (core/install.rb): the package's, and the connector's entry in
-    # Data/PluginScripts.rxdata. The game runs its plugins from that file and rebuilds it from Plugins/ only when
-    # started in Debug mode, so the entry is rebuilt here as PluginManager.compilePlugins would (the same name, the
-    # meta it was compiled with at the new version, each script deflated), every other plugin left as it was: the
-    # game then starts on the new version however it's started. nil when the compiled plugins can't be read, which
-    # stops the update with nothing changed.
+    # The files an update writes (core/install.rb), and what to tell the player instead of the usual when it's done
+    # (nil): the package's, and the connector's entry in Data/PluginScripts.rxdata. The game runs its plugins from
+    # that file and rebuilds it from Plugins/ only when started in Debug mode, so the entry is rebuilt here as
+    # PluginManager.compilePlugins would (the same name, the meta it was compiled with at the new version, each script
+    # deflated), every other plugin left as it was: the game then starts on the new version however it's started.
+    # Where the compiled plugins can't be read or don't hold the connector, the package goes in alone and the player
+    # is told to start once with Debug Game.bat, which compiles it.
     def install_files(files, version)
       scripts = files.select { |path, _| path.start_with?(PLUGIN_DIR) && path.end_with?('.rb') }
-      return files if scripts.empty?
+      return [files, nil] if scripts.empty?
       plugins = File.open(COMPILED, 'rb') { |f| Marshal.load(f) }
-      at = plugins.index { |p| p.is_a?(Array) && p[0] == PLUGIN && p[1].is_a?(Hash) }
-      return files if at.nil?   # not compiled in: a Debug start compiles it from Plugins/
+      at = plugins.is_a?(Array) ? plugins.index { |p| p.is_a?(Array) && p[0] == PLUGIN && p[1].is_a?(Hash) } : nil
+      return [files, debug_start(version)] if at.nil?
       meta = plugins[at][1].merge(version: version)
       compiled = scripts.map { |path, bytes| [path.delete_prefix(PLUGIN_DIR), Zlib::Deflate.deflate(bytes)] }
       plugins[at] = [PLUGIN, meta, compiled]
-      files + [[COMPILED, Marshal.dump(plugins)]]
-    rescue StandardError
-      nil
+      [files + [[COMPILED, Marshal.dump(plugins)]], nil]
+    rescue StandardError, TypeError, ArgumentError
+      [files, debug_start(version)]
+    end
+
+    def debug_start(version)
+      _INTL("The Pokémon Draft Connector is now {1}. The game will close: start it once with Debug Game.bat to " \
+            "load it, then play as usual.", version)
     end
   end
 end

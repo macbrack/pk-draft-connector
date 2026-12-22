@@ -5,9 +5,10 @@ DraftInstall.title_menu('PokemonLoadScene')
 
 module DraftGame
   class << self
-    # The files an update writes (core/install.rb): the package's alone, since both games run patch/Mods as it is.
+    # The files an update writes (core/install.rb), and what to tell the player instead of the usual when it's done
+    # (nil): the package's alone, since both games run patch/Mods as it is.
     def install_files(files, _version)
-      files
+      [files, nil]
     end
   end
 end
