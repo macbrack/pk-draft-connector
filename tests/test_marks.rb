@@ -18,7 +18,7 @@ AURA_SPRITE_OFFSET = 8
 $drawn = []
 def pbDrawImagePositions(bitmap, spots) spots.each { |s| $drawn << [bitmap, *s[0, 3]] } end
 Bmp = Struct.new(:width, :height)
-Mon = Struct.new(:dexnum, :egg) { def isEgg?; egg; end }
+Mon = Struct.new(:dexnum, :egg, :form) { def isEgg?; egg; end }
 Storage = Struct.new(:mons) { def contains?(p) mons.any? { |m| m == p } end }
 
 class PokemonBoxIcon

@@ -118,6 +118,12 @@ check("a battle starts with the undrafted Pikachu not counted as able, the partn
 check("and the mark comes off when it ends, leaving nothing in the save",
       !pika.draft_blocked && !pika.instance_variable_defined?(:@draft_blocked) && battle.pbPokemonCount([pika]) == 1)
 
+R.forms = R.parse_forms('draft-forms v1 20:1')   # Alolan Raticate is another family's (regional forms drafted apart)
+battle = PokeBattle_Battle.new($Trainer.party)
+check("a form of another family is kept out like an undrafted species: Alolan Raticate isn't counted as able",
+      battle.pbStartBattle == 1 && battle.count == 1 && battle.sent == 0)
+R.forms = {}
+
 lead = Mon.new(:PIKACHU, 25)
 $Trainer.party = [lead, rat]
 check("the first Pokemon sent out is the first drafted one",

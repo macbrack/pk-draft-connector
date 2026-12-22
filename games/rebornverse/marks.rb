@@ -18,7 +18,7 @@ module DraftMarks
     # The mark on a box icon or summary page (BADGE, CROSS or nil): the player's own Pokemon only.
     def mark_for(pkmn)
       return nil if pkmn.nil? || !DraftRoster.in_force? || pkmn.isEgg?
-      pic = mark(DraftRoster.drafted?(pkmn.dexnum))
+      pic = mark(DraftRoster.drafted?(pkmn.dexnum, pkmn.form))
       pic && own?(pkmn) ? pic : nil
     end
 
@@ -35,7 +35,7 @@ module DraftMarks
       return nil unless DraftRoster.in_force? && catchable?(battler)
       pkmn = shown.pokemon
       return nil if pkmn.nil?
-      case battle_mark(DraftRoster.drafted?(pkmn.dexnum))
+      case battle_mark(DraftRoster.drafted?(pkmn.dexnum, pkmn.form))
       when BADGE then BANNER
       when CROSS then UNDRAFTED_BANNER
       end

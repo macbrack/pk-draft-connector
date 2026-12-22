@@ -222,7 +222,7 @@ module DraftWatch
     # Like the baseline, Pokemon that can't be read are left out rather than switching the watch off.
     def roster_mons
       DraftGame.places.flat_map do |place, held|
-        held.reject { |p| DraftGame.egg?(p) || !DraftRoster.drafted?(DraftGame.entry(p)[0]) }
+        held.reject { |p| DraftGame.egg?(p) || !DraftRoster.drafted?(*DraftGame.entry(p).values_at(0, 2)) }
             .map { |p| mon_fields(p).merge(DraftGame.mon_detail(p)).merge('at' => place.to_s).compact }
       end.first(ROSTER_MONS)
     rescue StandardError => e
@@ -347,7 +347,7 @@ module DraftWatch
       return unless DraftRoster.in_force?
       @warned ||= {}
       team = DraftRoster.own(DraftGame.party).reject do |p|
-        DraftGame.egg?(p) || DraftRoster.drafted?(DraftGame.entry(p)[0]) || @warned[DraftGame.mon_id(p) || p.object_id]
+        DraftGame.egg?(p) || DraftRoster.drafted?(*DraftGame.entry(p).values_at(0, 2)) || @warned[DraftGame.mon_id(p) || p.object_id]
       end
       return if team.empty?
       team.each { |p| @warned[DraftGame.mon_id(p) || p.object_id] = true }
