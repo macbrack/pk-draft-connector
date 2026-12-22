@@ -1,4 +1,5 @@
-# The connector's only way out: a multipart POST to the draft bot's webhook and a GET of a webhook message.
+# The connector's only way out: a POST to the draft bot's own address (`post`, direct sync), and for a link file made
+# before the bot had one, a multipart POST to the bot's Discord webhook and a GET of a webhook message.
 #
 # Two engines, two clients. Rejuvenation ships Ruby's standard library next to the .exe, so it uses Net::HTTP with
 # the game's cacert.pem. Tectonic's mkxp-z has no standard library but has HTTPLite built in (with its own TLS). The
@@ -54,6 +55,24 @@ module DraftHTTP
       end
     rescue StandardError, ScriptError
       false
+    end
+
+    # Posts `body` (of content type `type`) and gives the answer's body, nil unless it succeeded: the bot's own
+    # address answers a sync or a roster read with the roster, and a package request with the package.
+    def post(url, body, type)
+      case client
+      when :net_http
+        require 'net/http'
+        req = Net::HTTP::Post.new(URI(url).request_uri, 'Content-Type' => type)
+        req.body = body.b
+        res = net_http(url).request(req)
+        res.is_a?(Net::HTTPSuccess) ? res.body.to_s : nil
+      when :httplite
+        res = HTTPLite.post_body(url, body, type)
+        success?(res) ? res[:body].to_s : nil
+      end
+    rescue StandardError, ScriptError
+      nil
     end
 
     # The body of a GET, nil unless it succeeded.

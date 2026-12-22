@@ -1,11 +1,13 @@
 # Draft roster: which species the player drafted, read back from the draft bot (macbrack/poke-drafter).
 #
-# The bot keeps one roster message per linked trainer in its hidden channel and edits it whenever their drafted
-# families change. The link file of the save that's loaded (DraftTracker.link: each playthrough claims its own)
-# names that message as "roster"; this reads it back through the same webhook (Discord lets a webhook read its own
-# messages), on a background thread: on the overworld when the link changes, then every minute, and at once as the
-# party or PC opens (`soon`). The last roster of each link is kept in `draft_roster.txt` next to the link files, so it holds offline and from the first
-# battle after a restart. A link file without "roster" (made before rosters began) blocks nothing.
+# The bot keeps a roster per linked trainer, brought up to date whenever their drafted families change. A link file
+# with the bot's own address ("url", direct sync) asks the bot for it (DraftTracker.endpoint, `roster`), and every
+# post of the party and boxes is answered with it too (`take`). An older link file names a roster message in the bot's
+# hidden channel ("roster") and reads it back through its webhook (Discord lets a webhook read its own messages).
+# Either way on a background thread: on the overworld when the link changes, then every minute, and at once as the
+# party or PC opens (`soon`). The last roster of each link is kept in `draft_roster.txt` next to the link files, so it
+# holds offline and from the first battle after a restart. A link file with neither (made before rosters began)
+# blocks nothing.
 #
 # The roster is `draft-roster v1 <url-safe base64>`: a bitset, bit n set when species id n (the dex number the
 # tracker sends) is drafted. A pick is a whole family, so every stage, form and Mega is set. An empty roster (no picks
@@ -18,17 +20,17 @@ module DraftRoster
   PREFIX = 'draft-roster v1 '
   CHECK_EVERY = 120          # map frames between looks (about 3 s at 40 fps)
   READ_EVERY = 60            # seconds between reads of the roster message, so a trade shows within a minute
-  SOON_GAP = 15              # seconds at least between reads asked for at once (`soon`), to spare Discord's limits
-  RETRY_AFTER = 60           # seconds after a read that failed (offline, Discord down)
+  SOON_GAP = 15              # seconds at least between reads asked for at once (`soon`), to spare the bot's limits
+  RETRY_AFTER = 60           # seconds after a read that failed (offline, the bot or Discord down)
   CACHE_KEEP = 8             # rosters kept on disk (one per link in use)
   UNCONFIRMED = 30 * 60      # seconds unconfirmed after which the bot flags a roster that differs from the draft's
 
   @frames = 0
   @looked = false            # whether the first frame of a launch has looked yet
-  @read_at = nil             # when the roster was last read from Discord (not from the cache)
+  @read_at = nil             # when the roster was last read from the bot (not from the cache)
   @launched = Time.now.to_i
   @bits = nil                # the roster's bitset (a binary String), nil while there's none
-  @roster_id = nil           # the roster message the bitset came from
+  @roster_id = nil           # the roster the bitset came from: its message's id, or `key` of a direct link
   @next_read = 0
   @tried_at = 0              # when a read last started
   @thread = nil
@@ -52,31 +54,58 @@ module DraftRoster
 
     def look(now = Time.now.to_i)
       link = DraftTracker.link
-      id = link && link['roster'].to_s =~ /\A\d+\z/ ? link['roster'] : nil
+      id = key(link)
       if id != @roster_id   # a new /gamelink (or none): its own roster, the saved one if it's for this message
         @roster_id = id
         @bits = id ? load_cache(id, link) : nil
-        @read_at = nil   # the new link's roster hasn't been read from Discord yet, whatever the last save's was
+        @read_at = nil   # the new link's roster hasn't been read from the bot yet, whatever the last save's was
         DraftUpdate.load(id, link)
         @next_read = 0
       end
       return if id.nil? || busy? || now < @next_read
       @next_read = now + RETRY_AFTER   # until this read succeeds
       @tried_at = now
-      url = "#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}"
       @thread = Thread.new do
-        body = DraftHTTP.get(url).to_s
-        text = content(body)
-        bits = parse(text)
-        if bits && @roster_id == id
-          @bits = bits
-          @read_at = Time.now.to_i
-          save_cache(id, text, link)
-          DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
-          DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
-          @next_read = now + READ_EVERY
-        end
+        take(link, fetch(link, id), now)
+      rescue StandardError, ScriptError
+        nil   # an exception that escapes a thread stops the game with $DEBUG on
       end
+    end
+
+    # The key the roster of a link is kept under (and reported by, `report`): the roster message it names, else for a
+    # link with the bot's address one made from its code (the code itself stays out of the report). nil for a link
+    # that has no roster to read.
+    def key(link)
+      return nil if link.nil?
+      return link['roster'] if link['roster'].to_s.match?(/\A\d+\z/)
+      link['url'] ? "d#{fnv64(link['code'].to_s)}" : nil
+    end
+
+    # The bot's answer with the roster (background thread): from its own address, or the roster message through the
+    # webhook. nil when it couldn't be read.
+    def fetch(link, id)
+      direct = DraftTracker.endpoint(link, 'roster')
+      return DraftHTTP.post(direct, link['code'].to_s, 'text/plain') if direct
+      DraftHTTP.get("#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}")
+    end
+
+    # A roster the bot sent for `link` (background thread): a read's answer, or a direct sync's (core/tracker.rb). The
+    # bot's address answers in lines (the roster, then the requirement and the offer); a roster message is Discord's
+    # JSON. Kept when it's still the link in use, with what it says beside the roster. True when it was taken.
+    def take(link, body, now = Time.now.to_i)
+      id = key(link)
+      return false if body.nil? || id.nil?
+      body = body.to_s
+      text = link['url'] ? body.lines.first.to_s.strip : content(body)
+      bits = parse(text)
+      return false unless bits && @roster_id == id
+      @bits = bits
+      @read_at = Time.now.to_i
+      save_cache(id, text, link)
+      DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
+      DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
+      @next_read = now + READ_EVERY
+      true
     end
 
     # The party or PC was opened (each game's marks.rb): read the roster now rather than at the next minute, so a
@@ -94,8 +123,8 @@ module DraftRoster
     end
 
     # What the fair play watch reports of the roster in use (spec section 8, `roster`): a digest of its bitset (FNV-1a,
-    # which every engine has), how long it has gone unconfirmed by Discord (since the last read, or since launch
-    # while there's none), the roster message it comes from and the bitset itself, so the bot can say how a roster
+    # which every engine has), how long it has gone unconfirmed by the bot (since the last read, or since launch
+    # while there's none), the roster it comes from (`key`) and the bitset itself, so the bot can say how a roster
     # that differs from the draft's differs, and whether it's an old one of the draft's or one edited on disk. nil
     # with no roster.
     def report(now = Time.now.to_i)
@@ -160,15 +189,15 @@ module DraftRoster
       m && m[1].gsub(/\\(.)/, '\1')
     end
 
-    # The cache: an "<roster message id>" line, its content, then its signature, for the CACHE_KEEP rosters read last
-    # (one per link file in use: several saves can each have their own). It's only a copy of what Discord holds, so a
+    # The cache: a roster key line (`key`: its message's id, or a direct link's), its content, then its signature, for the CACHE_KEEP rosters read last
+    # (one per link file in use: several saves can each have their own). It's only a copy of what the bot holds, so a
     # damaged or edited file (a byte that isn't UTF-8) never stops the roster: what can't be read is read again from
-    # Discord. The signature (`sign`) is made with the link's secret, so a roster edited by hand, or a cache from
-    # before signing, is ignored the same way and reads again from Discord.
+    # the bot. The signature (`sign`) is made with the link's secret, so a roster edited by hand, or a cache from
+    # before signing, is ignored the same way and reads again from the bot.
     def cached
       return {} unless File.exist?(CACHE_FILE)
       File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").each_slice(3)
-          .select { |id, text, sig| id.to_s.match?(/\A\d+\z/) && text && sig }.to_h { |id, text, sig| [id, [text, sig]] }
+          .select { |id, text, sig| id.to_s.match?(/\A\w+\z/) && text && sig }.to_h { |id, text, sig| [id, [text, sig]] }
     rescue StandardError
       {}
     end
@@ -186,11 +215,16 @@ module DraftRoster
       nil   # a read-only folder: the roster still holds for this session
     end
 
-    # A keyed 64-bit FNV-1a of the roster message's id and content, keyed with the link's webhook (its secret). Pure
-    # Ruby, so every engine signs the same. It stops a hand edit of the cache, not a player who reads this mod.
+    # A keyed 64-bit FNV-1a of the roster message's id and content, keyed with the link's secret: its webhook, or its
+    # code for a link without one (direct sync). Pure Ruby, so every engine signs the same. It stops a hand edit of
+    # the cache, not a player who reads this mod.
     def sign(link, id, text)
+      fnv64("#{link && (link['webhook'] || link['code'])}\n#{id}\n#{text}")
+    end
+
+    def fnv64(str)
       hash = 0xcbf29ce484222325
-      "#{link && link['webhook']}\n#{id}\n#{text}".each_byte { |b| hash = ((hash ^ b) * 0x100000001b3) & 0xffffffffffffffff }
+      str.each_byte { |b| hash = ((hash ^ b) * 0x100000001b3) & 0xffffffffffffffff }
       format('%016x', hash)
     end
   end

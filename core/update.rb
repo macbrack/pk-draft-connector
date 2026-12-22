@@ -1,5 +1,6 @@
-# Draft update: a draft that requires the newest connector (the bot's `/fairplay require_update:`) says so on the
-# roster message this game already reads (core/roster.rb), as an embed beside the roster:
+# Draft update: a draft that requires the newest connector (the bot's `/fairplay require_update:`) says so beside the
+# roster this game already reads (core/roster.rb): a line after it from the bot's own address, an embed on the
+# roster message through the webhook:
 #
 #   draft-update v1 <version> <block at>
 #
@@ -26,9 +27,10 @@ module DraftUpdate
   class << self
     attr_accessor :need, :due, :off, :told_locked
 
-    # The requirement in a roster message's JSON (Discord's answer), nil when it carries none.
+    # The requirement in the bot's answer with the roster (its own lines, or a roster message's JSON), nil when it
+    # carries none.
     def parse(body)
-      m = body.to_s.match(/"description"\s*:\s*"#{Regexp.escape(PREFIX)}(\d+\.\d+\.\d+) (\d+)"/)
+      m = body.to_s.match(/(?:^|"description"\s*:\s*")#{Regexp.escape(PREFIX)}(\d+\.\d+\.\d+) (\d+)(?:"|\r?$)/)
       m && [m[1], m[2].to_i]
     end
 
@@ -130,17 +132,17 @@ module DraftUpdate
       Kernel.respond_to?(:pbMessage) ? Kernel.pbMessage(text) : pbMessage(text)
     end
 
-    # The cache: one "<roster message id> <version> <block at> <signature>" line per roster read last, signed with the
+    # The cache: one "<roster key> <version> <block at> <signature>" line per roster read last (DraftRoster.key), signed with the
     # link's secret (DraftRoster.sign) so a requirement lifted by hand, or a file from before signing, is read again
-    # from Discord.
+    # from the bot.
     def cached(link)
       return {} unless File.exist?(CACHE_FILE)
       File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").map(&:split)
-          .select { |id, v, at, sig| id.to_s.match?(/\A\d+\z/) && version(v) && at.to_s.match?(/\A\d+\z/) &&
+          .select { |id, v, at, sig| id.to_s.match?(/\A\w+\z/) && version(v) && at.to_s.match?(/\A\d+\z/) &&
                                      sig == sign(link, id, v, at) }
           .map { |id, v, at, _| [id, [v, at.to_i]] }.to_h
     rescue StandardError
-      {}   # unreadable: read again from Discord (a damaged byte is dropped above)
+      {}   # unreadable: read again from the bot (a damaged byte is dropped above)
     end
 
     def save_cache(roster_id, need, link)
