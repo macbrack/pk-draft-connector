@@ -100,3 +100,15 @@ DraftHook.around('PokemonOption_Scene_UserInterface', :pbAddOnOptions, :marks) d
     proc { |value| DraftMarks.style = DraftMarks::STYLES[value] }
   )
 end
+
+# Opening the party or the PC reads the roster at once (DraftRoster.soon), so the marks there follow a pick or trade
+# made a moment ago (Chasm Graphics and UI: Party.rb, PokemonStorageScreen.rb).
+DraftHook.around('PokemonPartyScreen', :pbPokemonScreen, :roster) do |game, *args|
+  DraftRoster.soon
+  game.call(*args)
+end
+
+DraftHook.around('PokemonStorageScreen', :pbStartScreen, :roster) do |game, *args|
+  DraftRoster.soon
+  game.call(*args)
+end

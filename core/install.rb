@@ -112,9 +112,11 @@ module DraftInstall
       wait(worker, _INTL("Downloading the Pokémon Draft Connector {1}...", version))
       files = result
       return say(failure(files)) unless files.is_a?(Array)
+      files, start = DraftGame.install_files(files, @installed)
       written = put(files)
       return say(failure(written)) unless written == :ok
-      say(_INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.", @installed))
+      say(start || _INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.",
+                         @installed))
       exit
     rescue StandardError => e
       echoln("Draft install failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
@@ -237,6 +239,38 @@ module DraftInstall
       Dir.mkdir(dir)
     end
 
+    # The title menu's entry, on the game's title scene class (`scene`, named): shown while there's a newer connector
+    # to install, just above "New Game", as each game shows its own updates near the top.
+    #
+    # Each game's load screen builds its commands (Rejuvenation also an id per command) and then works out what a
+    # choice means from its own numbering. So the game's lists are never changed: the scene is shown a copy with the
+    # entry in it, and pbChoose, asked with the game's list, picks from the copy and answers in the game's numbering.
+    # The entry itself runs the update and stays on the menu. Each game's install.rb colours the entry's panel.
+    def title_menu(scene)
+      DraftHook.around(scene, :pbStartScene, :install) do |game, commands, second, *rest|
+        @draft_menu = nil
+        version = DraftInstall.available
+        if version && commands.is_a?(Array)
+          at = commands.index(_INTL("New Game")) || commands.length
+          shown = commands.dup.insert(at, DraftInstall.menu_entry = _INTL("Update Draft Connector: {1}", version))
+          second = second.dup.insert(at, :DraftConnector) if second.is_a?(Array)   # Rejuvenation's ids
+          @draft_menu = [commands, shown, at]
+          commands = shown
+        end
+        game.call(commands, second, *rest)
+      end
+
+      DraftHook.around(scene, :pbChoose, :install) do |game, commands, *rest|
+        menu = @draft_menu
+        return game.call(commands, *rest) unless menu && commands.equal?(menu[0])
+        loop do
+          index = game.call(menu[1], *rest)
+          return index > menu[2] ? index - 1 : index unless index == menu[2]
+          DraftInstall.run
+        end
+      end
+    end
+
     def failure(why)
       case why
       when :no_offer, :no_link, :no_package
@@ -255,15 +289,22 @@ module DraftInstall
 
     # The engine's message box over the title screen while `worker` runs, kept drawing so the game doesn't freeze.
     def wait(worker, text)
-      window = Kernel.respond_to?(:pbCreateMessageWindow) ? Kernel.pbCreateMessageWindow : nil
-      Kernel.pbMessageDisplay(window, "#{text}\\wtnp[0]") if window && Kernel.respond_to?(:pbMessageDisplay)
+      window = engine(:pbCreateMessageWindow)
+      engine(:pbMessageDisplay, window, "#{text}\\wtnp[0]") if window
       while worker.alive?
         Graphics.update
         Input.update
         window.update if window.respond_to?(:update)
       end
     ensure
-      Kernel.pbDisposeMessageWindow(window) if window && Kernel.respond_to?(:pbDisposeMessageWindow)
+      engine(:pbDisposeMessageWindow, window) if window
+    end
+
+    # One of the engine's message functions: Kernel's in the Rebornverse games, a top-level method (private to every
+    # object) in Tectonic. nil when the game has neither.
+    def engine(name, *args)
+      return Kernel.send(name, *args) if Kernel.respond_to?(name)
+      respond_to?(name, true) ? send(name, *args) : nil
     end
 
     def say(text)
