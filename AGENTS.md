@@ -11,12 +11,13 @@ MacLeod's standards are the same as in macbrack/rejuvenation-plus's AGENTS.md ("
 his craft plugin): cost check first and last, the long-term solution, search before adding, never break what works
 (pin callers with tests first), reproduce bugs with a failing test, finished-product bar, docs in the same change,
 an independent check (club) before delivery, decide or ask. Merge your own PR once CI is green and it passed the
-club. Never commit a link file (`draft_link*.json`): it holds the bot's webhook URL.
+club. Never commit a link file (`draft_link*.json`): it holds the link's secret code (and the bot's webhook URL).
 
 ## Layout (one owner per concept)
 - `core/hook.rb`, `DraftHook`: the one way a hook goes on a game's method (`around`): by alias, reset-safe, prepended
   only where another mod already prepended that method. A class or method missing when the connector loads is skipped; `install` (for the tests) puts on hooks whose stand-ins appeared later.
-- `core/http.rb`, `DraftHTTP`: the only network code. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
+- `core/http.rb`, `DraftHTTP`: the only network code: a POST to the bot's own address (direct sync, a link file's
+  `url`), and the Discord webhook's multipart POST and GET for a link file with only a `webhook`. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
   through each game's `SaveHook` in `game.rb`; never on load), the payload, when to post.

@@ -39,7 +39,7 @@ Aura sets the old `patch` folder aside, so unzip the connector again after it.
 ## Developing
 
 The sync code is written once and shared: `core/` holds what every Essentials game uses (link files and claims, the
-payload, the webhook client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
+payload, the network client, the roster), and `games/<game>/` holds that game's facts (`DraftGame`), its battle hook
 and its marks; `games/rebornverse/` holds what Reborn and Rejuvenation share, as they run the same engine. `assets/` holds the pictures every game uses. `tools/build.rb` joins them into one script per game. The contract with the bot is poke-drafter's
 `docs/game-sync-spec.md`.
 
