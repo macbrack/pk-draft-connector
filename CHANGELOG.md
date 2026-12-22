@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.22.0 - 2026-12-22
+- Games sync straight with the draft bot instead of through Discord, once you run `/gamelink` again and put the new file in your game folder: your boxes, roster, update notices and title screen updates all come from the bot itself. Older link files keep working through Discord as before.
+- Rejuvenation: taking the free switch as the foe sends in its next Pokemon is reported to fair play, as in Reborn (the game offers it whatever its Battle Style option says).
+- Every game: an important win says how many free switches were taken in that battle.
+- Tectonic: "Update Draft Connector" on the title screen installs a newer connector from the draft bot, as in Rejuvenation and Reborn. No `Debug Game.bat` run is needed afterwards: the update rebuilds the connector in the game's compiled plugins too.
+- Tectonic: opening the party or the PC reads your draft roster at once, so a pick or trade made a moment ago shows straight away.
+- Tectonic fair play: the game's own scripts no longer look different between players on different connector versions.
+- The connector now lives at github.com/macbrack/pk-draft-connector, which its files name as their source.
+- Reborn: the Glass Workstation gauntlet (the two masked fights and Shelly and Cain) is reported as an important win, with your team.
+- In a draft that drafts regional forms on their own, the other family's form can no longer battle and gets the red X: with the Pichu family, Alolan Raichu is kept out; with the Alolan Raichu family, Raichu is. Pokemon both families share, such as Pichu and Pikachu, still battle for either.
+
 ## 1.21.0 - 2026-12-21
 - A trade with another player now reports both Pokemon in full (personal ID, original trainer, IVs and EVs, and where each came from in your save), so the draft bot can check that what you got really came from your partner's linked save.
 - The save's first snapshot and an unconfirmed roster's Pokemon list now include each Pokemon's personal ID and original trainer.
