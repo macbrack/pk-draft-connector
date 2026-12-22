@@ -37,7 +37,7 @@ R.instance_variable_set(:@read_at, nil)
 R.bits = nil
 
 # The base game's Pokemon with the engine's battle-only flag (Scripts/Rejuv/Battle/Battler.rb: attr_accessor :unusable).
-Mon = Struct.new(:dexnum, :hp, :egg) do
+Mon = Struct.new(:dexnum, :hp, :egg, :form) do
   attr_accessor :unusable
   attr_writer :trainerID
   def trainerID; @trainerID || 1; end   # the player's own catch unless set
@@ -181,6 +181,22 @@ battle.pbStartBattle
 check("a partner's Pokemon in a double battle are never blocked, the player's own are",
        battle.seen == [:blocked, :free, :free, :free] && battle.partner_seen == [:free, :free], battle.partner_seen.inspect)
 
+# A species in two families (regional forms drafted on their own): the roster's forms line names the other family's.
+R.bits = R.parse(roster_text(DRAFTED))
+R.forms = R.parse_forms('draft-forms v1 26:1,52:0')
+check("a form the forms line names is kept out, the species' other forms and any form asked for as nil are not",
+      !R.drafted?(26, 1) && R.drafted?(26, 0) && R.drafted?(26) && R.drafted?(25, 1) && !R.drafted?(52, 1))
+check("a forms line with anything else in it keeps only the pairs it can read",
+      R.parse_forms('draft-forms v1 26:1,x:2,7,:3,8:') == { R.form_key(26, 1) => true } &&
+        R.parse_forms('draft-forms v2 26:1') == {} && R.parse_forms(nil) == {})
+alolan_raichu, raichu = Mon.new(26, 30, false, 1), Mon.new(26, 30, false, 0)
+$Trainer.party = [alolan_raichu, raichu]
+battle = PokeBattle_Battle.new
+check("Alolan Raichu, the other family's, is blocked; Raichu, the trainer's own, battles",
+      battle.pbStartBattle == 1 && battle.seen == [:blocked, :free], battle.seen.inspect)
+$Trainer.party = [rat, pika, egg, bulba]
+R.forms = {}
+
 R.bits = nil
 battle = PokeBattle_Battle.new
 battle.pbStartBattle
@@ -190,8 +206,10 @@ check("without a roster nothing is blocked", battle.seen.all?(:free))
 fetched = []
 DraftHTTP.singleton_class.send(:define_method, :get) do |url|
   fetched << url
-  @answer && %({"id":"1","content":#{DraftHTTP.json_str(@answer)}})
+  embeds = (@embeds || []).map { |e| %({"description":#{DraftHTTP.json_str(e)}}) }.join(',')
+  @answer && %({"id":"1","content":#{DraftHTTP.json_str(@answer)},"embeds":[#{embeds}]})
 end
+def R.embeds=(v) DraftHTTP.instance_variable_set(:@embeds, v) end
 def R.answer=(v) DraftHTTP.instance_variable_set(:@answer, v) end
 look = ->(now) { R.look(now); R.thread&.join }
 link = nil
@@ -226,6 +244,24 @@ Dir.mktmpdir do |dir|
     R.answer = nil
     look.(5000)
     check("after a restart the saved roster holds while offline", R.drafted?(19) && !R.drafted?(25))
+
+    R.answer = roster_text([19, 20])   # the roster message with its forms line as an embed
+    R.embeds = ['draft-forms v1 19:1,20:1', 'draft-update v1 1.0.0 1700000000']
+    R.next_read = 0
+    look.(5000)
+    check("the forms line comes as an embed of the roster message",
+          !R.drafted?(19, 1) && R.drafted?(19, 0) && !R.drafted?(20, 1))
+    check("and is kept on disk with it", File.read(R::CACHE_FILE).include?("#{roster_text([19, 20])}\tdraft-forms v1 19:1,20:1\n"))
+    R.roster_id = nil; R.bits = nil; R.forms = {}
+    R.answer = nil
+    look.(5000)
+    check("so it holds after a restart while offline", R.drafted?(19, 0) && !R.drafted?(19, 1))
+    R.answer = roster_text([19])
+    R.embeds = nil
+    R.next_read = 0
+    look.(5000)
+    check("a roster without one lets every form battle", R.drafted?(19, 1) && R.forms.empty?)
+    R.answer = nil
 
     link = link.merge('roster' => '777')   # a new /gamelink: the old roster isn't this one's
     look.(5001)
@@ -287,12 +323,12 @@ Dir.mktmpdir do |dir|
     sl = { 'webhook' => 'https://discord.com/api/webhooks/1/x' }
     good = "#{R::PREFIX}#{[[1 << 3].pack('C*')].pack('m0')}"
     File.binwrite(R::CACHE_FILE, "555\n#{good}\n#{R.sign(sl, '555', good)}\n\xFF\xFE\n".b)
-    check("a damaged cache still gives the rosters it holds", R.load_cache('555', sl) == [8].pack('C*'))
+    check("a damaged cache still gives the rosters it holds", R.load_cache('555', sl) == [[8].pack('C*'), {}])
     check("a roster edited by hand is ignored, and read again from Discord",
           (File.binwrite(R::CACHE_FILE, File.binread(R::CACHE_FILE).sub('CA==', 'f/8=')) && R.load_cache('555', sl).nil?))
     check("so is one signed with another link's secret",
           (File.binwrite(R::CACHE_FILE, "555\n#{good}\n#{R.sign(sl, '555', good)}\n") &&
-           R.load_cache('555', sl) == [8].pack('C*') && R.load_cache('555', { 'webhook' => 'https://discord.com/api/webhooks/2/y' }).nil?))
+           R.load_cache('555', sl) == [[8].pack('C*'), {}] && R.load_cache('555', { 'webhook' => 'https://discord.com/api/webhooks/2/y' }).nil?))
     check("and a cache from before signing", (File.binwrite(R::CACHE_FILE, "555\n#{good}\n") && R.load_cache('555', sl).nil?))
     R.save_cache('556', "#{R::PREFIX}AA==", sl)
     check("and is written whole again", R.cached.keys == %w[556] &&

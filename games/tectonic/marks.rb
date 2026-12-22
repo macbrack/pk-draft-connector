@@ -26,7 +26,7 @@ module DraftMarks
     # The mark on a box icon or summary page (BADGE, CROSS or nil): the player's own Pokemon only.
     def mark_for(pkmn)
       return nil if pkmn.nil? || !DraftRoster.in_force? || pkmn.egg?
-      pic = mark(DraftRoster.drafted?(DraftGame.species_number(pkmn.species)))
+      pic = mark(DraftRoster.drafted?(DraftGame.species_number(pkmn.species), pkmn.form))
       pic && own?(pkmn) ? pic : nil
     end
 
@@ -43,8 +43,10 @@ module DraftMarks
       return nil unless DraftRoster.in_force? && battler.opposes?(0)
       battle = battler.battle
       return nil if battle.trainerBattle? || (battle.respond_to?(:bossBattle?) && battle.bossBattle?)
-      species = battler.respond_to?(:displaySpecies) ? battler.displaySpecies : battler.species
-      battle_mark(DraftRoster.drafted?(DraftGame.species_number(species)))
+      shown = battler.respond_to?(:displaySpecies)   # Chasm Battle's Battler_Properties: displaySpecies, displayForm
+      species = shown ? battler.displaySpecies : battler.species
+      form = shown && battler.respond_to?(:displayForm) ? battler.displayForm : nil
+      battle_mark(DraftRoster.drafted?(DraftGame.species_number(species), form))
     end
 
     # Stamps the mark on each frame of an icon bitmap.

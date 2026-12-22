@@ -102,7 +102,7 @@ Dir.mktmpdir do |dir|
     id = R.key(link)
     check("kept on disk under the link's key, signed with its code",
           File.read(R::CACHE_FILE) == "#{id}\n#{roster_text([1, 25])}\n#{R.sign(link, id, roster_text([1, 25]))}\n" &&
-            R.load_cache(id, link) == R.bits && R.load_cache(id, link.merge('code' => 'x')).nil?)
+            R.load_cache(id, link) == [R.bits, {}] && R.load_cache(id, link.merge('code' => 'x')).nil?)
     check("and in draft_update.txt, read back after a restart", U.cached(link)[id] == ['9.0.0', 1_700_000_000])
     check("the fair play report names the roster by its key, never the code",
           R.report(1000)['id'] == id && !R.report(1000).to_s.include?('c0de'))
@@ -118,6 +118,10 @@ Dir.mktmpdir do |dir|
     H.answer = roster_text([4])
     look.(1030 + R::READ_EVERY)
     check("the requirement is dropped once the bot no longer sends one", R.drafted?(4) && U.need.nil?)
+    H.answer = "#{roster_text([26])}\ndraft-forms v1 26:1\n"
+    look.(1030 + 2 * R::READ_EVERY)
+    check("the forms line follows the roster", R.drafted?(26, 0) && !R.drafted?(26, 1) &&
+          R.load_cache(id, link) == [R.bits, R.forms])
   end
 end
 

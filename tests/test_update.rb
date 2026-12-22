@@ -40,7 +40,7 @@ check("a requirement dropped mid-battle (the roster thread) never raises",
       !U.locked?(5000, nil) && U.message(5000, nil) == "")
 
 # Battles, once the hour is up: the player's own Pokemon all kept out, drafted or not, with the reason.
-Mon = Struct.new(:dexnum, :hp, :egg) do
+Mon = Struct.new(:dexnum, :hp, :egg, :form) do
   attr_accessor :unusable
   def trainerID; 1; end
   def isEgg?; egg; end

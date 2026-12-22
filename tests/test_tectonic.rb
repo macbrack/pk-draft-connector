@@ -202,7 +202,7 @@ Battle = Struct.new(:trainer, :boss) do
   def trainerBattle?; trainer; end
   def bossBattle?; boss; end
 end
-Battler = Struct.new(:pokemon, :battle, :displaySpecies, :level, :foe) { def opposes?(_i = 0) foe end }
+Battler = Struct.new(:pokemon, :battle, :displaySpecies, :level, :foe, :displayForm) { def opposes?(_i = 0) foe end }
 class PokemonDataBox
   attr_accessor :bitmap
   def initialize(battler) @battler, @spriteBaseX, @bitmap = battler, 16, :box end
@@ -231,6 +231,11 @@ DraftMarks.style = :both
 check("Both: the gold check after a drafted foe's level, the red X after an undrafted one's",
       box.(Battler.new(rat, wild, :RATTATA, 7, true))[1][1] == DraftMarks::BADGE &&
       box.(Battler.new(pika, wild, :PIKACHU, 7, true))[1][1] == DraftMarks::CROSS)
+R.forms = R.parse_forms("draft-forms v1 #{DraftGame.species_number(:RATTATA)}:1")   # that form is another family's
+check("a form of another family gets the red X; the trainer's own form of the species the check",
+      box.(Battler.new(rat, wild, :RATTATA, 7, true, 1))[1][1] == DraftMarks::CROSS &&
+      box.(Battler.new(rat, wild, :RATTATA, 7, true, 0))[1][1] == DraftMarks::BADGE)
+R.forms = {}
 DraftMarks.style = :checks
 
 class EnumOption
