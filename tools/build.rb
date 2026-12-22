@@ -70,7 +70,7 @@ def script_for(game, spec, version)
     "# ---- #{src} ----\n#{File.read(path, encoding: 'utf-8')}"
   end
   "# Pokemon Draft Connector #{version} for #{spec[:title]}: syncs the party, boxes and trainer card with the\n" \
-    "# draft bot and keeps undrafted Pokemon out of battle. Built from macbrack/pokemon-draft-connector by\n" \
+    "# draft bot and keeps undrafted Pokemon out of battle. Built from macbrack/pk-draft-connector by\n" \
     "# tools/build.rb; edit the sources there, never this file.\n\n" \
     "DRAFT_CONNECTOR_VERSION = #{version.dump} unless defined?(DRAFT_CONNECTOR_VERSION)\n" \
     "DRAFT_CONNECTOR_GAME = #{game.dump} unless defined?(DRAFT_CONNECTOR_GAME)\n\n#{parts.join("\n")}"
@@ -79,7 +79,7 @@ end
 # Tectonic's plugin description (Essentials' PluginManager reads Name, Version, Requires, Credits).
 def meta_for(version)
   "Name      = Draft Connector\nVersion   = #{version}\nRequires  = Chasm Modding Base\n" \
-    "Credits   = macbrack/pokemon-draft-connector\n"
+    "Credits   = macbrack/pk-draft-connector\n"
 end
 
 def build(game, spec, out, version)
