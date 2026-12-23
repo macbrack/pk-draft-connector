@@ -293,15 +293,23 @@ module DraftTracker
       endpoints(link, '').first&.delete_suffix('/v1/')
     end
 
-    # The bot's answer to `what` from the first of its addresses that gives one (background thread), nil when none
-    # did (or the link has none): the caller then goes through the webhook, and the next try starts again with the
-    # newest address.
+    # The bot's answer to `what` from the first of its addresses that gives one (`the_bots?`; background thread),
+    # nil when none did (or the link has none): the caller then goes through the webhook, and the next try starts
+    # again with the newest address.
     def deliver(link, what, body, type)
       endpoints(link, what).each do |url|
         answer = DraftHTTP.post(url, body, type)
-        return answer if answer
+        return answer if the_bots?(what, answer)
       end
       nil
+    end
+
+    # Whether an answer is the bot's: a roster for a sync or a roster read, a package for a package. Anything else
+    # (another program behind the address, a proxy's error page) is no answer, so a post isn't taken as accepted and
+    # the game goes its other way.
+    def the_bots?(what, answer)
+      return false unless answer.is_a?(String)
+      answer.start_with?(what == 'package' ? DraftInstall::MAGIC : DraftRoster::PREFIX)
     end
 
     # The bot's address in a roster it sent for `link` (its own lines, or a roster message's JSON), kept for the

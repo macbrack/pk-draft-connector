@@ -244,9 +244,9 @@ Dir.mktmpdir do |dir|
     check("a game linked to the address follows the bot to a new one, the old one kept to fall back on",
           T.endpoints(direct, 'roster') == ["#{MOVED}/v1/roster", "#{ADDRESS}/v1/roster"])
     posted.clear
-    H.define_singleton_method(:post) { |url, body, type| posted << url; url.start_with?(ADDRESS) ? 'ok' : nil }
+    H.define_singleton_method(:post) { |url, body, type| posted << url; url.start_with?(ADDRESS) ? roster_text([1]) : nil }
     check("so a request the new address doesn't answer goes to the old one",
-          T.deliver(direct, 'roster', 'd1rect', 'text/plain') == 'ok' &&
+          T.deliver(direct, 'roster', 'd1rect', 'text/plain') == roster_text([1]) &&
             posted == ["#{MOVED}/v1/roster", "#{ADDRESS}/v1/roster"])
   end
 end
@@ -255,3 +255,22 @@ end
 check("each post names the bot's address the game follows, none for a link that goes through the webhook",
       T.followed({ 'url' => "#{ADDRESS}/", 'code' => 'c' }) == ADDRESS &&
         T.followed({ 'webhook' => HOOK, 'code' => 'nothing-learnt' }).nil?)
+
+# --- an answer that isn't the bot's -----------------------------------------------------------------------------
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    link = { 'url' => ADDRESS, 'webhook' => HOOK, 'code' => 'c0de', 'trainer' => 'Aby', 'mtime' => Time.now }
+    R.roster_id = R.key(link)
+    posted.clear
+    files = []
+    H.define_singleton_method(:post) { |url, body, type| posted << url; '<html>another program</html>' }
+    H.define_singleton_method(:post_file) { |*a| files << a; true }
+    T.sent = nil
+    T.post(link, [[[1, 'BULBASAUR', 0, 5]], [], [], nil, false, [0, 0, 0]], 'fp5', 6000)
+    T.thread&.join
+    check("a 200 that isn't the bot's (another program behind the address) is no answer: the post goes through Discord",
+          posted == ["#{ADDRESS}/v1/sync"] && files.length == 1 && T.sent == 'fp5')
+    check("nor is it taken as a roster or a package",
+          T.deliver(link, 'roster', 'c0de', 'text/plain').nil? && T.deliver(link, 'package', "c0de\nreborn", 'text/plain').nil?)
+  end
+end
