@@ -47,6 +47,11 @@ module DraftGame
       pkmn.egg?
     end
 
+    # Whether it's shiny; nil when the Pokemon can't say.
+    def shiny?(pkmn)
+      pkmn.respond_to?(:shiny?) ? pkmn.shiny? == true : nil
+    end
+
     # [the game's number for the species, its key, its form, level]. The number is the base species' id_number: a
     # form has one of its own, numbered after every species, which the roster never uses.
     def entry(pkmn)

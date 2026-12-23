@@ -29,6 +29,11 @@ module DraftGame
       pkmn.isEgg?
     end
 
+    # Whether it's shiny; nil when the Pokemon can't say.
+    def shiny?(pkmn)
+      pkmn.respond_to?(:isShiny?) ? pkmn.isShiny? == true : nil
+    end
+
     # [dex number, species, form, level]: the dex number is the species id the bot's roster uses.
     def entry(pkmn)
       [pkmn.dexnum, pkmn.species.to_s, pkmn.form.to_i, pkmn.level]

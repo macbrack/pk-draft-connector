@@ -55,6 +55,11 @@ check("a species the game doesn't have is sent as number 0 with its key (the bot
 check("the boxes leave out the donation boxes", DraftGame.boxed == [boxed])
 check("the payload carries them as the bot's spec says", DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {})
       .include?('"party":[{"d":21,"s":"RATTATA","f":0,"l":12},{"d":23,"s":"ARATTATA","f":0,"l":12},{"d":30,"s":"PIKACHU","f":0,"l":12}],"boxes":[{"d":31,"s":"RAICHU","f":1,"l":12}]'))
+def pika.shiny?; true; end
+check("a shiny is sent as one, the rest as before", DraftGame.shiny?(pika) == true && DraftGame.shiny?(rat).nil? &&
+      DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {})
+                  .include?('{"d":23,"s":"ARATTATA","f":0,"l":12},{"d":30,"s":"PIKACHU","f":0,"l":12,"shiny":true}],'))
+pika.singleton_class.send(:remove_method, :shiny?)
 check("the party leaves out nothing but empty slots, and eggs are the tracker's to skip",
       DraftGame.party == [rat, arat, pika, egg] && DraftGame.egg?(egg))
 check("badges, name, ID and the trainer card", DraftGame.badges == [0, 2] && DraftGame.badge_count == 2 &&

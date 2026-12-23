@@ -231,3 +231,9 @@ check('a move\'s damage taken off HP directly counts too, for the knockout and a
 VENUSAUR.instance_variable_set(:@draft_kills, nil)   # none, or never set: no `k`
 body = JSON.parse(DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {}))
 check('the box sync sends each Pokemon\'s knockouts', body['party'].map { |m| m['k'] } == [1, nil], body['party'].inspect)
+
+# And whether it's shiny (Scripts/Pokemon.rb's isShiny?), only when it is.
+def CHARIZARD.isShiny?; true; end
+def VENUSAUR.isShiny?; false; end
+body = JSON.parse(DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {}))
+check('the box sync says which Pokemon are shiny', body['party'].map { |m| m['shiny'] } == [true, nil], body['party'].inspect)
