@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.23.0 - 2026-12-23
+- Games linked through Discord move to the draft bot's own address by themselves, and follow the bot if it moves again (to its own website): nobody has to run `/gamelink` again. While the address can't be reached, the game keeps syncing the way it did.
+
 ## 1.22.0 - 2026-12-22
 - Games sync straight with the draft bot instead of through Discord, once you run `/gamelink` again and put the new file in your game folder: your boxes, roster, update notices and title screen updates all come from the bot itself. Older link files keep working through Discord as before.
 - Rejuvenation: taking the free switch as the foe sends in its next Pokemon is reported to fair play, as in Reborn (the game offers it whatever its Battle Style option says).
