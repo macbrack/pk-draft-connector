@@ -32,6 +32,9 @@ class PokeBattle_Battler
     @fainted = true
   end
   def shield!; @shield = true; self; end
+  def pbEffectsOnDealingDamage(move, user, target, damage, innards = 0)
+    yield
+  end
   def pbUseMove(choice, flags = {})
     yield
   end
@@ -47,7 +50,8 @@ end
 
 # Battle_Move.rb: a move's damage comes off the target's HP directly, not through pbReduceHP.
 class PokeBattle_Move
-  def initialize(battle) @battle = battle end
+  attr_reader :recoil
+  def initialize(battle, recoil: 0) @battle, @recoil = battle, recoil end
   def pbReduceHPDamage(damage, attacker, opponent, hitnum = 0)
     opponent.hp -= [damage, opponent.hp].min
   end
@@ -161,10 +165,45 @@ check('a foe knocked out by its own move counts for nobody', kills.() == [0, 0],
 battle.() do |_, me, ally, foe, foe2|
   me.effects[:DestinyBond] = true
   foe.pbUseMove(nil) { me.pbReduceHP(100); me.pbFaint; foe.pbReduceHP(100); foe.pbFaint }
-  ally.item = :ROCKYHELMET
-  foe2.pbUseMove(nil) { ally.pbReduceHP(10); foe2.pbReduceHP(100); foe2.pbFaint }
+  # Rocky Helmet: the game runs the hit's effects on the move's user, with its target (Battler.rb).
+  foe2.pbUseMove(nil) do
+    ally.pbReduceHP(10)
+    foe2.pbEffectsOnDealingDamage(PokeBattle_Move.new(nil), foe2, ally, 10) { foe2.pbReduceHP(100) }
+    foe2.pbFaint
+  end
 end
 check('Destiny Bond and Rocky Helmet go to the Pokemon carrying them', kills.() == [1, 1], kills.().inspect)
+
+reset.()
+battle.() do |b, me, ally, foe, foe2|
+  # Rough Skin on Charizard, then the foe's Life Orb after the hit's effects: the Life Orb is nobody's.
+  foe.pbUseMove(nil) do
+    me.pbReduceHP(10)
+    foe.pbEffectsOnDealingDamage(PokeBattle_Move.new(nil), foe, me, 10) { foe.pbReduceHP(10) }
+    foe.pbReduceHP(90)
+    foe.pbFaint
+  end
+  # Reborn takes a move's recoil among the hit's effects: 40 damage at a third is 13.
+  recoil = PokeBattle_Move.new(nil, recoil: 1.0 / 3)
+  foe2.hp = 13
+  foe2.pbUseMove(nil) do
+    ally.pbReduceHP(40)
+    foe2.pbEffectsOnDealingDamage(recoil, foe2, ally, 40) { foe2.pbReduceHP(13) }
+    foe2.pbFaint
+  end
+end
+check('a foe knocked out by its own Life Orb or recoil after being hurt back counts for nobody', kills.() == [0, 0],
+      kills.().inspect)
+
+# A team the game lends: the player's own party set aside while a rental is out (parked_parties).
+lent = Mon.new(25, :PIKACHU, 0, 50)
+$Trainer.party = [lent]
+$game_variables = { 543 => [lent] }
+b = PokeBattle_Battle.new
+b.pbStartBattle { hit.(b.add(0, lent), b.add(1, Mon.new(16, :PIDGEY, 0, 30)), 100) }
+$Trainer.party = [CHARIZARD, VENUSAUR]
+$game_variables = nil
+check('a lent Pokemon\'s knockout is nobody\'s', DraftKills.of(lent) == 0)
 
 reset.()
 battle.() do |_, me, _, foe, _|

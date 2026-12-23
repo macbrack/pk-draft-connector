@@ -16,6 +16,8 @@ class PokeBattle_Battler
   def pbInflictStatus(newStatus, newStatusCount = 0, msg = nil, user = nil) @status = newStatus end
   def hasActiveAbility?(ability) false end
   def hasActiveItem?(item) false end
+  def pbEffectsOnMakingHit(move, user, target) yield end
+  def processEffectsEOR; yield; end
 end
 
 class PokeBattle_Battle
@@ -42,3 +44,18 @@ b.pbStartBattle do
 end
 check('a leech or frostbite knockout goes to whoever inflicted it, hazard poison to nobody',
       DraftKills.of(GARDEVOIR) == 2, DraftKills.of(GARDEVOIR).to_s)
+
+b = PokeBattle_Battle.new
+b.pbStartBattle do
+  me, foe, foe2 = b.add(0, GARDEVOIR), b.add(1, Mon.new(:PIDGEY)), b.add(3, Mon.new(:RATTATA))
+  me.pbUseMove(nil) { foe.pbReduceHP(10) }
+  foe.processEffectsEOR { foe.pbReduceHP(90); foe.pbFaint }   # Curse, which plays no animation
+  foe2.pbUseMove(nil) do                                       # Rough Skin, then its own Life Orb
+    me.pbReduceHP(10)
+    foe2.pbEffectsOnMakingHit(nil, foe2, me) { foe2.pbReduceHP(10) }
+    foe2.pbReduceHP(90)
+    foe2.pbFaint
+  end
+end
+check('a Curse knockout goes to the last hitter, a Life Orb one after Rough Skin to nobody',
+      DraftKills.of(GARDEVOIR) == 3, DraftKills.of(GARDEVOIR).to_s)

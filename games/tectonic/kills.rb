@@ -11,3 +11,19 @@ DraftHook.around('PokeBattle_Battler', :pbInflictStatus, :kills) do |game, statu
   fight.inflicted(self, status, user) if fight
   out
 end
+
+# A hit's effects (Battler_UseMove_TriggerEffects.rb): the target's ability and item hitting back (Rough Skin, Rocky
+# Helmet) credit the target.
+DraftHook.around('PokeBattle_Battler', :pbEffectsOnMakingHit, :kills) do |game, move, user, target|
+  fight = DraftKills.fight_of(@battle)
+  return game.call(move, user, target) unless fight
+  fight.hitting_back(target) { game.call(move, user, target) }
+end
+
+# A battler's lasting effects at the end of the round (Battler_EffectHandling.rb): Curse, Nightmare and the rest play no
+# animation before their damage.
+DraftHook.around('PokeBattle_Battler', :processEffectsEOR, :kills) do |game|
+  fight = DraftKills.fight_of(@battle)
+  return game.call unless fight
+  fight.lasting(self) { game.call }
+end

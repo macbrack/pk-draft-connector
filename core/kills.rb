@@ -6,20 +6,21 @@
 # against another player's game or one fought as another character. A foe that reaches 0 HP is credited, as it
 # faints for good, to whoever caused the blow:
 # - a move: the Pokemon using it, unless the foe is hurt by its own move;
-# - its own move: the player's Pokemon whose Destiny Bond took it, else the one it just hit if that one punishes
-#   contact (Rough Skin, Iron Barbs, Rocky Helmet); recoil, Life Orb or a self-KO otherwise credit nobody;
+# - its own move: the player's Pokemon whose Destiny Bond took it, or whose ability or item hurt it for the hit (Rough
+#   Skin, Iron Barbs, Rocky Helmet: damage while the game runs the target's on-hit effects); recoil, Life Orb or a
+#   self-KO credit nobody;
 # - damage between moves (the end of the round): a status's damage (poison, burn, frostbite, Tectonic's leech) goes
 #   to whoever inflicted the status; a lingering effect's (Leech Seed, Curse, a trapping move) to the player's
 #   Pokemon that last hit the foe; anything else (weather, a field, hazards, items) to nobody.
-# Each game names its status and lingering animations and hooks where its statuses are inflicted (kills.rb in its
-# folder): the engine plays an animation on the foe just before each kind of damage between moves, which is how the
-# cause is told apart. Hazards as a foe comes in count for nobody even when a move forced it in.
+# Each game names its status and lingering animations and hooks where its statuses are inflicted, its on-hit
+# effects run and (Tectonic) its lingering effects deal their damage (kills.rb in its folder): the engine plays an
+# animation on the foe just before each kind of damage between moves, which is how the cause is told apart. Hazards
+# as a foe comes in count for nobody even when a move forced it in. Only the player's own party counts, never a team
+# the game lends them (DraftRoster.own).
 #
 # Never raises into the battle (AGENTS.md rule 1): every reading goes through respond_to? and nil checks.
 module DraftKills
   KILLS = :@draft_kills
-  PUNISH_ABILITIES = %i[ROUGHSKIN IRONBARBS].freeze
-  PUNISH_ITEMS = %i[ROCKYHELMET].freeze
 
   class << self
     # Animation name => the status whose damage it comes before; and the animations of lingering effects. Set by
@@ -35,7 +36,7 @@ module DraftKills
     # The battle's tracker, nil for one that counts nothing.
     def start(battle)
       return nil if !DraftGame.trainer_battle?(battle) || DraftGame.online_battle?(battle) || DraftGame.other_character?
-      Fight.new(battle, DraftGame.party)
+      Fight.new(battle, DraftRoster.own(DraftGame.party))
     end
 
     def fight_of(battle)
@@ -52,7 +53,9 @@ module DraftKills
       @marks = {}.compare_by_identity                 # foe battler => the kind of damage about to hit it between moves
       @inflicted = {}.compare_by_identity             # foe's Pokemon => { status => the player's Pokemon that gave it }
       @hit = {}.compare_by_identity                   # foe's Pokemon => the player's Pokemon that last hurt it
-      @struck = {}.compare_by_identity                # foe battler => the player's battler its move last hurt
+      @hitback = nil                                  # the battler whose on-hit effects are running
+      @recoil = nil                                   # and the move's recoil among them (Reborn), which is no one's
+      @effects_of = nil                               # the battler whose own lasting effects are running
       @bonded = []                                    # the player's battlers with Destiny Bond up as a foe's move began
       @due = {}.compare_by_identity                   # foe's Pokemon => whose blow took it to 0 HP (nil: nobody's)
       @counted = {}.compare_by_identity               # foe's Pokemon already credited for its last faint
@@ -61,10 +64,7 @@ module DraftKills
     # Runs a move used by `battler` (nil: a Pokemon coming in, whose hazards are nobody's).
     def using(battler)
       @users << battler
-      if battler && foe?(battler)
-        @bonded = own_battlers.select { |b| bonded?(b) && hp(b).to_i > 0 }
-        @struck.delete(battler)
-      end
+      @bonded = own_battlers.select { |b| bonded?(b) && hp(b).to_i > 0 } if battler && foe?(battler)
       yield
     ensure
       @users.pop
@@ -79,25 +79,43 @@ module DraftKills
       Array(targets || user).each { |b| @marks[b] = kind if foe?(b) }
     end
 
+    # Runs a hit's effects on `target` (its ability and item hitting back: Rough Skin, Rocky Helmet). Reborn takes the
+    # move's own recoil there too: `recoil` is its amount, whose loss stays nobody's.
+    def hitting_back(target, recoil = nil)
+      was = [@hitback, @recoil]
+      @hitback, @recoil = target, recoil
+      yield
+    ensure
+      @hitback, @recoil = was
+    end
+
+    # Runs a battler's lasting effects at the end of a round (Tectonic's Curse, Nightmare, Evil Roots), which play no
+    # animation: a foe's own effects hurt it like a lingering effect (the last of the player's Pokemon to hit it), and
+    # the player's Pokemon's effects (Evil Roots) credit that Pokemon.
+    def lasting(battler)
+      was, @effects_of = @effects_of, battler
+      yield
+    ensure
+      @effects_of = was
+    end
+
     # A status given to a foe by `by` (nil or the foe itself: nobody's, as with Toxic Spikes).
     def inflicted(battler, status, by)
       return unless foe?(battler) && (pk = pokemon(battler))
       (@inflicted[pk] ||= {})[status] = by.equal?(battler) ? nil : own(by)
     end
 
-    # A battler lost HP, from `before` to its HP now.
-    def hurt(battler, before)
+    # A battler lost HP, from `before` to its HP now (`amount`: what the game was asked to take, when it says).
+    def hurt(battler, before, amount = nil)
       hp = hp(battler)
       return if hp.nil? || before.nil? || hp >= before
+      return unless foe?(battler)
       user = @users.last
-      unless foe?(battler)
-        @struck[user] = battler if user && foe?(user) && own(battler)
-        return
-      end
       pk = pokemon(battler)
-      mark = @marks.delete(battler)
+      mark = @marks.delete(battler) || (:lingering if @effects_of.equal?(battler))
+      user ||= @effects_of if @effects_of && !foe?(@effects_of)
       return if pk.nil?
-      by = credit(battler, user, mark)
+      by = credit(battler, user, mark, @recoil && amount == @recoil)
       if hp > 0
         @hit[pk] = own(user) if own(user) && !user.equal?(battler)
         return
@@ -119,22 +137,21 @@ module DraftKills
     # A battler's faint ran: a foe at 0 HP after it has fainted for good (a boss's broken shield heals it instead).
     def fainted(battler)
       return unless foe?(battler) && hp(battler) == 0 && (pk = pokemon(battler)) && !@counted[pk]
-      by = @due.key?(pk) ? @due.delete(pk) : credit(battler, @users.last, nil)   # 0 HP without losing it (Perish Song)
+      by = @due.key?(pk) ? @due.delete(pk) : credit(battler, @users.last, nil, false)   # 0 HP without losing it (Perish Song)
       @counted[pk] = true
       by.instance_variable_set(KILLS, DraftKills.of(by) + 1) if by
     end
 
     private
 
-    def credit(battler, user, mark)
+    def credit(battler, user, mark, recoil)
       return nil if user.nil? && mark.nil?
       return (@inflicted[pokemon(battler)] || {})[mark] if user.nil? && mark.is_a?(Symbol) && mark != :lingering
       return @hit[pokemon(battler)] if user.nil?
       return own(user) unless user.equal?(battler)
+      return own(@hitback) if own(@hitback) && !recoil
       bond = @bonded.find { |b| hp(b) == 0 }
-      return own(bond) if bond
-      struck = @struck[battler]
-      own(struck) if struck && punishes?(struck)
+      own(bond) if bond
     end
 
     # The player's own Pokemon in a battler, nil for a foe's, a partner's or a lent one.
@@ -164,17 +181,6 @@ module DraftKills
     def bonded?(battler)
       effects = battler.respond_to?(:effects) ? battler.effects : nil
       effects.is_a?(Hash) && effects[:DestinyBond] == true
-    end
-
-    def punishes?(battler)
-      PUNISH_ABILITIES.any? { |a| has?(battler, :ability, a) } || PUNISH_ITEMS.any? { |i| has?(battler, :item, i) }
-    end
-
-    # Tectonic asks hasActiveAbility?/hasActiveItem? (a battler can have more than one); Rebornverse names one.
-    def has?(battler, what, key)
-      asks = what == :ability ? :hasActiveAbility? : :hasActiveItem?
-      return battler.send(asks, key) if battler.respond_to?(asks)
-      battler.respond_to?(what) && battler.send(what) == key
     end
   end
 end
@@ -213,7 +219,7 @@ DraftHook.around('PokeBattle_Battler', :pbReduceHP, :kills) do |game, *args, **k
   return game.call(*args, **kw) unless fight
   before = hp
   out = game.call(*args, **kw)
-  fight.hurt(self, before)
+  fight.hurt(self, before, args[0])
   out
 end
 

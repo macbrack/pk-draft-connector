@@ -21,3 +21,13 @@ DraftHook.around('PokeBattle_Move', :pbReduceHPDamage, :kills) do |game, *args, 
   return game.call(*args, **kw) unless fight
   fight.watching { game.call(*args, **kw) }
 end
+
+# A hit's effects (Battler.rb, called on the move's user with its target): the target's ability and item hitting back
+# (Rough Skin, Iron Barbs, Rocky Helmet, Aftermath) credit the target; Reborn takes the move's recoil there too.
+DraftHook.around('PokeBattle_Battler', :pbEffectsOnDealingDamage, :kills) do |game, move, user, target, damage, *rest, **kw|
+  fight = DraftKills.fight_of(@battle)
+  return game.call(move, user, target, damage, *rest, **kw) unless fight
+  share = move.respond_to?(:recoil) ? move.recoil : nil
+  recoil = [1, (damage * share).floor].max if share.is_a?(Numeric) && share > 0 && damage.is_a?(Numeric)
+  fight.hitting_back(target, recoil) { game.call(move, user, target, damage, *rest, **kw) }
+end
