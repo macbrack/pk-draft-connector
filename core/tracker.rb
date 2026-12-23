@@ -1,6 +1,9 @@
 # Draft tracker: sends the player's party, boxes and trainer card to the draft bot (macbrack/poke-drafter, `/caught`)
 # whenever they change, as JSON straight to the bot's own address or, from a link file made before the bot had one,
-# through its Discord webhook (the contract: poke-drafter docs/game-sync-spec.md).
+# through its Discord webhook (the contract: poke-drafter docs/game-sync-spec.md). Every roster names the bot's
+# current address, signed with the link's code (`learn`): a game linked through Discord moves there by itself, and
+# every game follows the bot to a new address, each falling back to the way its link file names while the address
+# can't be reached.
 #
 # Off unless the game folder (next to the .exe) has a link file the bot's `/gamelink` hands out
 # (`draft_link*.json`: {"url": "...", "webhook": "...", "trainer": "...", "code": "..."}, with "url" or "webhook" or
@@ -35,6 +38,9 @@
 module DraftTracker
   LINK_FILES = 'draft_link*.json'   # the bot names them draft_link-<trainer>.json; older ones draft_link.json
   CLAIMS_FILE = 'draft_claims.txt'  # one "<code> <trainer ID>" line per claimed link
+  ADDRESS_FILE = 'draft_address.txt' # the bot's address each link learnt from its roster (`learn`)
+  ADDRESS_PREFIX = 'draft-address v1 '
+  ADDRESS_KEEP = 8           # addresses kept on disk (one per link in use)
   CHECK_EVERY = 120          # map frames between looks (about 3 s at 40 fps)
   MIN_GAP = 15               # seconds between posts
   RETRY_AFTER = 60           # seconds after a failed post
@@ -52,6 +58,7 @@ module DraftTracker
                              # an F12 reset, which loads this file again but is the same session)
   @told_unclaimed ||= {}     # link codes the player was told are waiting for a save (kept over an F12 reset)
   @urgent = false            # post at the first chance, without waiting for things to hold still (DraftTracker.now)
+  @addresses = nil           # {link key => [address, signature]} learnt from rosters, read from ADDRESS_FILE once
 
   class << self
     attr_accessor :sent, :pending, :last_post, :thread, :off, :urgent
@@ -258,7 +265,8 @@ module DraftTracker
                            'wild_resets' => wild).compact
     end
 
-    # The post's JSON, with the fair play watch's report (DraftWatch.payload).
+    # The post's JSON, with the fair play watch's report (DraftWatch.payload) and the bot's address this game follows
+    # (`followed`), so /gamelinks can tell when every game has moved on from an old one.
     def payload(link, mons, watch)
       party, boxes = mons
       str = DraftHTTP.method(:json_str)
@@ -268,13 +276,92 @@ module DraftTracker
       end
       "{\"v\":1,\"code\":#{str.(link['code'])},\"name\":#{str.(DraftGame.trainer_name)}," \
         "\"badges\":#{DraftGame.badge_count.to_i},\"party\":[#{party.map(&mon).join(',')}]," \
-        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}}"
+        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}" \
+        "#{(follow = followed(link)) ? ",\"address\":#{str.(follow)}" : ''}}"
     end
 
-    # Where a link sends `what` (`sync`, `roster`, `package`) straight to the bot, nil for a link file without the
-    # bot's address (made before it had one), which goes through the webhook.
-    def endpoint(link, what)
-      link && link['url'] ? "#{link['url'].sub(%r{/+\z}, '')}/v1/#{what}" : nil
+    # Where a link sends `what` (`sync`, `roster`, `package`) straight to the bot, in the order to try them: the
+    # address the bot last gave in a roster (`learn`), then the link file's own `url`. None for a link file made
+    # before the bot had an address that hasn't learnt one yet: it goes through the webhook.
+    def endpoints(link, what)
+      return [] if link.nil?
+      [address(link), link['url']].compact.map { |u| u.sub(%r{/+\z}, '') }.uniq.map { |u| "#{u}/v1/#{what}" }
+    end
+
+    # The bot's address this link tries first, without a trailing slash; nil for one that goes through the webhook.
+    def followed(link)
+      endpoints(link, '').first&.delete_suffix('/v1/')
+    end
+
+    # The bot's answer to `what` from the first of its addresses that gives one (`the_bots?`; background thread),
+    # nil when none did (or the link has none): the caller then goes through the webhook, and the next try starts
+    # again with the newest address.
+    def deliver(link, what, body, type)
+      endpoints(link, what).each do |url|
+        answer = DraftHTTP.post(url, body, type)
+        return answer if the_bots?(what, answer)
+      end
+      nil
+    end
+
+    # Whether an answer is the bot's: a roster for a sync or a roster read, a package for a package. Anything else
+    # (another program behind the address, a proxy's error page) is no answer, so a post isn't taken as accepted and
+    # the game goes its other way.
+    def the_bots?(what, answer)
+      return false unless answer.is_a?(String)
+      answer.start_with?(what == 'package' ? DraftInstall::MAGIC : DraftRoster::PREFIX)
+    end
+
+    # The bot's address in a roster it sent for `link` (its own lines, or a roster message's JSON), kept for the
+    # link when its signature is the one the link's code gives (an HMAC-SHA256 of the line, keyed with the code): so
+    # a game linked through Discord moves to the bot's address by itself, and every game follows the bot to a new
+    # one, with no new link file. Anyone holding the webhook can edit a roster message, but not sign as the bot
+    # without the code. A roster without the line keeps the address there was. Background thread; never raises.
+    def learn(link, body)
+      m = body.to_s.match(%r{(?:^|"description"\s*:\s*")#{Regexp.escape(ADDRESS_PREFIX)}(https://[^\s/?#"]+[^\s?#"]*) ([0-9a-f]{64})(?:"|\r?$)})
+      return if m.nil? || link.nil? || !signed?(link, m[1], m[2]) || address(link) == m[1]
+      @addresses = addresses.reject { |k, _| k == address_key(link) }.to_a.last(ADDRESS_KEEP - 1)
+                            .push([address_key(link), [m[1], m[2]]]).to_h
+      File.write("#{ADDRESS_FILE}.tmp", @addresses.map { |k, (url, sig)| "#{k} #{url} #{sig}\n" }.join)
+      File.rename("#{ADDRESS_FILE}.tmp", ADDRESS_FILE)
+    rescue StandardError
+      nil   # a read-only folder: the address holds for this session
+    end
+
+    # The address `link` learnt (`learn`), nil when it has none. The file is only a copy: a line whose signature
+    # isn't the link's (edited by hand) is ignored.
+    def address(link)
+      url, sig = addresses[address_key(link)]
+      url && signed?(link, url, sig) ? url : nil
+    end
+
+    def addresses
+      @addresses ||= File.exist?(ADDRESS_FILE) ? read_addresses : {}
+    end
+
+    def read_addresses
+      File.read(ADDRESS_FILE, encoding: 'utf-8').scrub('').lines.map(&:split).select { |l| l.length == 3 }
+          .to_h { |k, url, sig| [k, [url, sig]] }
+    rescue StandardError
+      {}
+    end
+
+    # A link's addresses are kept by a digest of its code, so the file never holds the code itself.
+    def address_key(link)
+      DraftRoster.fnv64("address:#{link['code']}")
+    end
+
+    def signed?(link, url, sig)
+      want = hmac_sha256(link['code'].to_s, "#{ADDRESS_PREFIX}#{url}").unpack1('H*')
+      sig.is_a?(String) && sig.bytesize == want.bytesize && sig.bytes.zip(want.bytes).sum { |a, b| a ^ b }.zero?
+    end
+
+    # HMAC-SHA256 (RFC 2104) with the SHA-256 every engine has (DraftInstall.sha256).
+    def hmac_sha256(key, data)
+      key = DraftInstall.sha256(key.b) if key.bytesize > 64
+      key = key.b.ljust(64, "\0".b)
+      inner = DraftInstall.sha256(key.bytes.map { |b| (b ^ 0x36).chr }.join.b + data.b)
+      DraftInstall.sha256(key.bytes.map { |b| (b ^ 0x5c).chr }.join.b + inner)
     end
 
     # The file and its name: gzipped when the engine has Zlib and the client sends binary, plain JSON otherwise
@@ -292,13 +379,13 @@ module DraftTracker
       watch, events, sent, led = DraftWatch.payload
       body, name, type = file_for(payload(link, mons, watch))
       note = "#{link['trainer']}: #{mons[0].length} in the party, #{mons[1].length} in the boxes"
-      direct = endpoint(link, 'sync')
       @thread = Thread.new do
-        answer = direct ? DraftHTTP.post(direct, body, type) : DraftHTTP.post_file(link['webhook'], note, body, name, type)
+        roster = deliver(link, 'sync', body, type)
+        answer = roster || (link['webhook'] && DraftHTTP.post_file(link['webhook'], note, body, name, type))
         if answer
           DraftWatch.acked(events, sent, led)
           @sent = fp
-          DraftRoster.take(link, answer) if direct   # the bot answers with the roster: no read needed for a while
+          DraftRoster.take(link, roster) if roster   # the bot answers with the roster: no read needed for a while
         else
           @last_post = now + RETRY_AFTER - MIN_GAP   # the next try waits a minute
         end

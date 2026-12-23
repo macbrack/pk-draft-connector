@@ -1,9 +1,11 @@
 # Draft roster: which species the player drafted, read back from the draft bot (macbrack/poke-drafter).
 #
 # The bot keeps a roster per linked trainer, brought up to date whenever their drafted families change. A link file
-# with the bot's own address ("url", direct sync) asks the bot for it (DraftTracker.endpoint, `roster`), and every
+# with the bot's own address ("url", direct sync) asks the bot for it (DraftTracker.deliver, `roster`), and every
 # post of the party and boxes is answered with it too (`take`). An older link file names a roster message in the bot's
-# hidden channel ("roster") and reads it back through its webhook (Discord lets a webhook read its own messages).
+# hidden channel ("roster") and reads it back through its webhook (Discord lets a webhook read its own messages),
+# until a roster gives it the bot's address (DraftTracker.learn): it reads from there from then on, and from the
+# message again whenever the address is out of reach.
 # Either way on a background thread: on the overworld when the link changes, then every minute, and at once as the
 # party or PC opens (`soon`). The last roster of each link is kept in `draft_roster.txt` next to the link files, so it
 # holds offline and from the first battle after a restart. A link file with neither (made before rosters began)
@@ -89,22 +91,23 @@ module DraftRoster
       link['url'] ? "d#{fnv64(link['code'].to_s)}" : nil
     end
 
-    # The bot's answer with the roster (background thread): from its own address, or the roster message through the
-    # webhook. nil when it couldn't be read.
+    # The bot's answer with the roster (background thread): from its own address, else the roster message through
+    # the webhook (a link file from before the bot had an address, or the address out of reach). nil when it couldn't
+    # be read.
     def fetch(link, id)
-      direct = DraftTracker.endpoint(link, 'roster')
-      return DraftHTTP.post(direct, link['code'].to_s, 'text/plain') if direct
+      answer = DraftTracker.deliver(link, 'roster', link['code'].to_s, 'text/plain')
+      return answer if answer || !link['webhook'] || !id.to_s.match?(/\A\d+\z/)
       DraftHTTP.get("#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{id}")
     end
 
     # A roster the bot sent for `link` (background thread): a read's answer, or a direct sync's (core/tracker.rb). The
-    # bot's address answers in lines (the roster, then the requirement and the offer); a roster message is Discord's
-    # JSON. Kept when it's still the link in use, with what it says beside the roster. True when it was taken.
+    # bot's address answers in lines (the roster, then the requirement, the offer and the address); a roster message
+    # is Discord's JSON, whichever way the game read it. Kept when it's still the link in use, with what it says beside the roster. True when it was taken.
     def take(link, body, now = Time.now.to_i)
       id = key(link)
       return false if body.nil? || id.nil?
       body = body.to_s
-      text = link['url'] ? body.lines.first.to_s.strip : content(body)
+      text = body.lstrip.start_with?('{') ? content(body) : body.lines.first.to_s.strip   # Discord's JSON, or lines
       bits = parse(text)
       return false unless bits && @roster_id == id
       forms = forms_line(body)
@@ -112,6 +115,7 @@ module DraftRoster
       @bits = bits
       @read_at = Time.now.to_i
       save_cache(id, forms ? "#{text}\t#{forms}" : text, link)
+      DraftTracker.learn(link, body)   # the bot's address, so the game moves to it (core/tracker.rb)
       DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
       DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
       @next_read = now + READ_EVERY

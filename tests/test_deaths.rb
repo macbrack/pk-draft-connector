@@ -92,3 +92,6 @@ Dir.mktmpdir do |dir|
     check("a tally that can't be written is kept for the session", D.counts == [1, 0, 0])
   end
 end
+check("a post names the bot's address it follows, valid JSON either way",
+      JSON.parse(DraftTracker.payload({ 'code' => 'c', 'url' => 'https://bot.example/sync' }, DraftTracker.collect, {}))['address'] == 'https://bot.example/sync' &&
+        !JSON.parse(DraftTracker.payload({ 'code' => 'c', 'trainer' => 'Aby' }, DraftTracker.collect, {})).key?('address'))
