@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.25.0 - 2026-12-23
+- Your shinies show in your draft boxes: the sync now says which of your Pokemon are shiny, and the bot draws them in their shiny colours.
+
 ## 1.24.0 - 2026-12-23
 - Your Pokemon's knockouts are counted: every trainer Pokemon one of yours knocks out goes to it (poison, burn and other statuses go to whoever gave them; hazards, weather and a foe's own recoil count for nobody) and reaches the bot with your boxes, which can show each Pokemon's count.
 
