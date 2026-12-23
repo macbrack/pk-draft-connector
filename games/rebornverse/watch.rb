@@ -83,7 +83,7 @@ module DraftGame
         'moves' => moves.reject { |m| m.nil? || m == 0 }.map { |m| named(:getMoveName, m) },
         'iv' => pkmn.respond_to?(:iv) ? six.(pkmn.iv) : nil, 'ev' => pkmn.respond_to?(:ev) ? six.(pkmn.ev) : nil,
         'stats' => %i[totalhp attack defense spatk spdef speed].map { |m| pkmn.respond_to?(m) ? pkmn.send(m).to_i : 0 },
-        'shiny' => pkmn.respond_to?(:isShiny?) ? pkmn.isShiny? == true : nil, 'egg' => egg?(pkmn) }
+        'shiny' => shiny?(pkmn), 'egg' => egg?(pkmn) }
         .merge(identity(pkmn))
     end
 
