@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.24.0 - 2026-12-23
+- Your Pokemon's knockouts are counted: every trainer Pokemon one of yours knocks out goes to it (poison, burn and other statuses go to whoever gave them; hazards, weather and a foe's own recoil count for nobody) and reaches the bot with your boxes, which can show each Pokemon's count.
+
 ## 1.23.0 - 2026-12-23
 - Games linked through Discord move to the draft bot's own address by themselves, and follow the bot if it moves again (to its own website): nobody has to run `/gamelink` again. While the address can't be reached, the game keeps syncing the way it did.
 
