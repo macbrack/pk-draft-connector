@@ -235,12 +235,12 @@ module DraftTracker
       nil
     end
 
-    # [party, boxes, badges, sprite file, champion, deaths]: each Pokemon as [dex number, species, form, level], eggs
-    # left out; the indexes of the badges earned; the player's trainer sprite (it changes with the outfit); whether
+    # [party, boxes, badges, sprite file, champion, deaths]: each Pokemon as [dex number, species, form, level,
+    # knockouts (core/kills.rb)], eggs left out; the indexes of the badges earned; the player's trainer sprite (it changes with the outfit); whether
     # they have beaten the Champion; their death tally ([party wipes, trainer battle resets, wild resets], core/deaths.rb).
     def collect
       return nil unless DraftGame.ready?
-      entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) } }
+      entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) << DraftKills.of(p) } }
       [entries.(DraftGame.party), entries.(DraftGame.boxed), DraftGame.badges, DraftGame.sprite_file,
        DraftGame.champion?, DraftDeaths.counts]
     end
@@ -270,7 +270,9 @@ module DraftTracker
     def payload(link, mons, watch)
       party, boxes = mons
       str = DraftHTTP.method(:json_str)
-      mon = ->(m) { "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}}" }
+      mon = ->(m) do
+        "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}#{m[4].to_i > 0 ? ",\"k\":#{m[4].to_i}" : ''}}"
+      end
       card = card(mons).map do |k, v|
         "#{str.(k)}:#{v.is_a?(Array) ? "[#{v.join(',')}]" : v.is_a?(String) ? str.(v) : v == true ? 'true' : v.to_i}"
       end
