@@ -265,7 +265,8 @@ module DraftTracker
                            'wild_resets' => wild).compact
     end
 
-    # The post's JSON, with the fair play watch's report (DraftWatch.payload).
+    # The post's JSON, with the fair play watch's report (DraftWatch.payload) and the bot's address this game follows
+    # (`followed`), so /gamelinks can tell when every game has moved on from an old one.
     def payload(link, mons, watch)
       party, boxes = mons
       str = DraftHTTP.method(:json_str)
@@ -275,7 +276,8 @@ module DraftTracker
       end
       "{\"v\":1,\"code\":#{str.(link['code'])},\"name\":#{str.(DraftGame.trainer_name)}," \
         "\"badges\":#{DraftGame.badge_count.to_i},\"party\":[#{party.map(&mon).join(',')}]," \
-        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}}"
+        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}" \
+        "#{(follow = followed(link)) ? ",\"address\":#{str.(follow)}" : ''}}"
     end
 
     # Where a link sends `what` (`sync`, `roster`, `package`) straight to the bot, in the order to try them: the
@@ -284,6 +286,11 @@ module DraftTracker
     def endpoints(link, what)
       return [] if link.nil?
       [address(link), link['url']].compact.map { |u| u.sub(%r{/+\z}, '') }.uniq.map { |u| "#{u}/v1/#{what}" }
+    end
+
+    # The bot's address this link tries first, without a trailing slash; nil for one that goes through the webhook.
+    def followed(link)
+      endpoints(link, '').first&.delete_suffix('/v1/')
     end
 
     # The bot's answer to `what` from the first of its addresses that gives one (background thread), nil when none

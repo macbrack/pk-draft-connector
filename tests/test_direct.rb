@@ -250,3 +250,8 @@ Dir.mktmpdir do |dir|
             posted == ["#{MOVED}/v1/roster", "#{ADDRESS}/v1/roster"])
   end
 end
+
+# --- saying which address it follows ------------------------------------------------------------------------------
+check("each post names the bot's address the game follows, none for a link that goes through the webhook",
+      T.followed({ 'url' => "#{ADDRESS}/", 'code' => 'c' }) == ADDRESS &&
+        T.followed({ 'webhook' => HOOK, 'code' => 'nothing-learnt' }).nil?)
