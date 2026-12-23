@@ -72,8 +72,8 @@ Dir.mktmpdir do |dir|
     check("one without TLS is no address: with nothing else it's no link, with a webhook it goes that way",
           !links.key?('C') && links['D'] && links['D']['url'].nil?)
     check("each link's endpoints are under its address, a trailing slash or not",
-          T.endpoint(links['A'], 'sync') == "#{ADDRESS}/v1/sync" && T.endpoint(links['B'], 'roster') == "#{ADDRESS}/v1/roster" &&
-            T.endpoint(links['D'], 'sync').nil?)
+          T.endpoints(links['A'], 'sync') == ["#{ADDRESS}/v1/sync"] &&
+            T.endpoints(links['B'], 'roster') == ["#{ADDRESS}/v1/roster"] && T.endpoints(links['D'], 'sync').empty?)
     check("a direct link's roster is kept under a key of its own; one naming a message keeps the message's",
           R.key(links['A']).match?(/\Ad\h{16}\z/) && R.key(links['B']) == '555' && R.key(links['D']).nil? &&
             R.key(links['A']) != R.key(links['A'].merge('code' => 'other')) && !R.key(links['A']).include?('c1'))
@@ -184,5 +184,69 @@ Dir.mktmpdir do |dir|
             U.parse("draft-roster v1 AA==\r\ndraft-update v1 1.16.0 99\r\n") == ['1.16.0', 99] &&
             U.parse('{"embeds":[{"description":"draft-update v1 1.16.0 99"}]}') == ['1.16.0', 99] &&
             I.parse("draft-roster v1 AA==\nxdraft-connector v1 1.16.0 package").nil?)
+  end
+end
+
+# --- moving to the bot's address by itself (spec section 7, "The bot's address") --------------------------------
+HOOK = 'https://discord.com/api/webhooks/1/x'
+MOVED = 'https://draft.example.com/sync'
+signed = ->(code, url) { "draft-address v1 #{url} #{OpenSSL::HMAC.hexdigest('SHA256', code, "draft-address v1 #{url}")}" }
+check("HMAC-SHA256 as OpenSSL's, a long key included",
+      T.hmac_sha256('c0de', 'x').unpack1('H*') == OpenSSL::HMAC.hexdigest('SHA256', 'c0de', 'x') &&
+        T.hmac_sha256('k' * 100, 'x').unpack1('H*') == OpenSSL::HMAC.hexdigest('SHA256', 'k' * 100, 'x'))
+Dir.mktmpdir do |dir|
+  Dir.chdir(dir) do
+    T.instance_variable_set(:@addresses, nil)
+    link = { 'webhook' => HOOK, 'roster' => '555', 'code' => 'c0de', 'trainer' => 'Aby', 'mtime' => Time.now }
+    R.roster_id = R.key(link)
+    message = ->(line) { %({"content":"#{roster_text([25])}","embeds":[{"description":"#{line}"}]}) }
+    R.take(link, message.(signed.('someone-elses-code', ADDRESS)))
+    check("an address signed with another code is never taken (anyone with the webhook can edit the message)",
+          T.address(link).nil? && T.endpoints(link, 'sync').empty? && !File.exist?(T::ADDRESS_FILE))
+    R.take(link, message.(signed.('c0de', ADDRESS)))
+    check("one signed with the link's own code is: the game moves to the bot's address",
+          T.address(link) == ADDRESS && T.endpoints(link, 'sync') == ["#{ADDRESS}/v1/sync"] && R.drafted?(25))
+    T.instance_variable_set(:@addresses, nil)
+    check("kept on disk, without the code, for the next launch",
+          T.address(link) == ADDRESS && !File.read(T::ADDRESS_FILE).include?('c0de'))
+    File.write(T::ADDRESS_FILE, File.read(T::ADDRESS_FILE).sub(ADDRESS, 'https://evil.example'))
+    T.instance_variable_set(:@addresses, nil)
+    check("an address edited on disk is ignored", T.address(link).nil?)
+    R.take(link, message.(signed.('c0de', ADDRESS)))
+    R.take(link, roster_text([25]))
+    check("a roster without the line keeps the address there was", T.address(link) == ADDRESS)
+
+    posted.clear
+    files = []
+    H.define_singleton_method(:post_file) { |*a| files << a; true }
+    H.answer = "#{roster_text([1, 150])}\n"
+    T.sent = nil
+    T.post(link, [[[1, 'BULBASAUR', 0, 5]], [], [], nil, false, [0, 0, 0]], 'fp3', 4000)
+    T.thread&.join
+    check("a game linked through Discord then posts to the address, and takes its answer as the roster",
+          posted.map(&:first) == ["#{ADDRESS}/v1/sync"] && files.empty? && T.sent == 'fp3' && R.drafted?(150))
+    H.answer = nil
+    T.post(link, [[[4, 'CHARMANDER', 0, 5]], [], [], nil, false, [0, 0, 0]], 'fp4', 5000)
+    T.thread&.join
+    check("with the address out of reach it posts through the webhook as before",
+          posted.map(&:first).last == "#{ADDRESS}/v1/sync" && files.length == 1 && files[0][0] == HOOK && T.sent == 'fp4')
+    read = []
+    H.define_singleton_method(:get) { |url| read << url; message.(signed.('c0de', ADDRESS)) }
+    check("and reads its roster from the message", R.fetch(link, '555') == message.(signed.('c0de', ADDRESS)) &&
+          read == ["#{HOOK}/messages/555"])
+    H.answer = "#{roster_text([7])}\n"
+    read.clear
+    check("while it's reachable the message is never read", R.fetch(link, '555') == "#{roster_text([7])}\n" && read.empty?)
+
+    direct = { 'url' => ADDRESS, 'code' => 'd1rect', 'trainer' => 'Josh', 'mtime' => Time.now }
+    R.roster_id = R.key(direct)
+    R.take(direct, "#{roster_text([25])}\n#{signed.('d1rect', MOVED)}\n")
+    check("a game linked to the address follows the bot to a new one, the old one kept to fall back on",
+          T.endpoints(direct, 'roster') == ["#{MOVED}/v1/roster", "#{ADDRESS}/v1/roster"])
+    posted.clear
+    H.define_singleton_method(:post) { |url, body, type| posted << url; url.start_with?(ADDRESS) ? 'ok' : nil }
+    check("so a request the new address doesn't answer goes to the old one",
+          T.deliver(direct, 'roster', 'd1rect', 'text/plain') == 'ok' &&
+            posted == ["#{MOVED}/v1/roster", "#{ADDRESS}/v1/roster"])
   end
 end

@@ -128,8 +128,8 @@ module DraftInstall
       return :no_offer if offer.nil?
       link = DraftTracker.links.find { |l| l['code'] == offer[2] } || DraftTracker.links.first
       return :no_link if link.nil?
-      text = if (direct = DraftTracker.endpoint(link, 'package'))
-               DraftHTTP.post(direct, "#{link['code']}\n#{game}", 'text/plain')
+      text = if offer[1] == 'package'   # offered by the bot's own address: fetched from it
+               DraftTracker.deliver(link, 'package', "#{link['code']}\n#{game}", 'text/plain')
              else
                return :no_link unless offer[1].match?(/\A\d+\z/) && link['webhook']
                body = DraftHTTP.get("#{link['webhook'].split('?').first.sub(%r{/+\z}, '')}/messages/#{offer[1]}")

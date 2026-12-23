@@ -20,7 +20,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   `url`), and the Discord webhook's multipart POST and GET for a link file with only a `webhook`. Net::HTTP where the engine ships Ruby's stdlib (Rejuvenation),
   mkxp-z's HTTPLite otherwise (Tectonic). HTTPLite is only ever given text.
 - `core/tracker.rb`, `DraftTracker`: link files, claims (a new link is claimed by the first playthrough saved, `saved`,
-  through each game's `SaveHook` in `game.rb`; never on load), the payload, when to post.
+  through each game's `SaveHook` in `game.rb`; never on load), the payload, when to post, and where: the bot's
+  address its rosters give, signed with the code (`learn`, `deliver`), before the link file's own way.
 - `core/roster.rb`, `DraftRoster`: reads and caches the roster bitset; `drafted?`, `in_force?`.
 - `core/update.rb`, `DraftUpdate`: a draft's required connector version, read beside the roster (an embed on the
   same message), kept in `draft_update.txt`; tells the player on a quiet overworld and, past the time the bot gives,
@@ -64,7 +65,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
    another player's game (Tectonic's Cable Club, Reborn's online battles) blocks nothing: both games must play it out
    the same.
 3. **The contract is poke-drafter's `docs/game-sync-spec.md`**: link files, payload v1, the roster bitset. File names
-   (`draft_link*.json`, `draft_claims.txt`, `draft_roster.txt`) and the save field `draft_checks_hidden` are shared
+   (`draft_link*.json`, `draft_claims.txt`, `draft_roster.txt`, `draft_address.txt`) and the save field `draft_checks_hidden` are shared
    with older installs: never rename them.
 4. Tectonic numbers its Pokemon its own way: send `GameData::Species.get(species).id_number` (never a form's), the
    key and the game's form; the bot maps them and writes the roster in those numbers.
