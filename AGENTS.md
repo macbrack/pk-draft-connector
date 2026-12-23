@@ -33,6 +33,10 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   game's `install.rb` names its title scene, colours the entry's panel and says what else an update writes
   (`DraftGame.install_files`: Tectonic rebuilds the connector's entry in `Data/PluginScripts.rxdata`, which the game
   runs its plugins from outside Debug mode, or tells the player to start once in Debug mode when it can't). Packages are built and signed by `tools/build.rb`.
+- `core/kills.rb`, `DraftKills`: knockouts in trainer battles, kept on each of the player's Pokemon (`@draft_kills`) and
+  sent as its `k`: who gets the blow (the move's user, a status's inflicter, the last hitter for a lingering effect,
+  nobody for hazards, weather or a foe's own move), told apart by the animation the engine plays before damage
+  between moves; each game's `kills.rb` names those animations and hooks where its statuses are inflicted.
 - `core/marks.rb`, `DraftMarks`: the per-save Draft Checks choice (Checks, Red X, Both, Hide) and which picture a Pokemon
   gets by it; each game's `marks.rb` decides whose Pokemon are marked and draws them.
 - `games/<game>/game.rb`, `DraftGame`: that game's facts (party, boxes, entry, badges, card, other character). Every
