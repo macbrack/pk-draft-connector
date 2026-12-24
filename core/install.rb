@@ -1,6 +1,6 @@
 # Updating the connector from the game itself: the title menu's "Update Draft Connector" (each game's title hook,
 # games/<game>/install.rb) downloads the newest release from the draft bot, checks it was signed by this repo's
-# release, puts its files in place and closes the game, which starts on the new version.
+# release, puts its files in place and restarts the game on the new version (closing it where it can't start itself).
 #
 # Where it comes from: every roster the bot sends (core/roster.rb) offers the newest release, as a line after it from
 # the bot's own address, an embed on the roster message through the webhook:
@@ -22,6 +22,7 @@ module DraftInstall
   CACHE_FILE = 'draft_connector.txt'
   PACKAGE = 'draft-connector-%s.update'
   MAGIC = 'draft-connector-update v1'
+  EXE = 'Game.exe'   # every supported game's executable, beside which it runs
   # The release workflow's signing key (UPDATE_SIGNING_KEY's public half): RSA, PKCS#1 v1.5 with SHA-256.
   KEY_N = %w[
     F0A5358878E99F3FFB2E03548E478D050567360F2A1FB66D3DB64DD17986107653A67621A884F52F496AF949FAB38B48
@@ -39,6 +40,7 @@ module DraftInstall
 
   @offer = nil               # [version, where (`package` or a message id), link code] read last, or nil
   @thread = nil
+  @done = false               # this session installed an update; the new version runs from the next start
 
   class << self
     attr_accessor :offer, :thread
@@ -68,7 +70,7 @@ module DraftInstall
     # The version the title menu offers, nil when there's nothing newer than this connector to install.
     def available
       offer = @offer || cached
-      offer && newer?(offer[0]) ? offer[0] : nil
+      !@done && offer && newer?(offer[0]) ? offer[0] : nil
     end
 
     def newer?(version)
@@ -95,12 +97,11 @@ module DraftInstall
 
 
     # The title menu's choice: asks, downloads on a background thread while a message says so, then installs and
-    # closes the game. On the game's thread; every failure is told and changes nothing.
+    # restarts the game. On the game's thread; every failure is told and changes nothing.
     def run
       version = available
       return say(_INTL("The Pokémon Draft Connector is up to date.")) if version.nil?
-      return unless confirm(_INTL("Update the Pokémon Draft Connector to {1}? The game closes afterwards; start it " \
-                                  "again to play on the new version.", version))
+      return unless confirm(question(version))
       result = nil
       worker = Thread.new do
         result = begin
@@ -115,12 +116,59 @@ module DraftInstall
       files, start = DraftGame.install_files(files, @installed)
       written = put(files)
       return say(failure(written)) unless written == :ok
-      say(start || _INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.",
-                         @installed))
-      exit
+      @done = true
+      finish(start)
     rescue StandardError => e
       echoln("Draft install failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
       say(failure(:download))
+    end
+
+    def question(version)
+      if relaunchable?
+        return _INTL("Update the Pokémon Draft Connector to {1}? The game restarts afterwards.", version)
+      end
+      _INTL("Update the Pokémon Draft Connector to {1}? The game closes afterwards; start it again to play on the " \
+            "new version.", version)
+    end
+
+    # Once the files are in: the game starts again on them, or closes and says how to (`start`: a game that has to be
+    # started a particular way, DraftGame.install_files). Another mod's waiting update runs first (DraftGame.
+    # other_updates), so the two share one restart.
+    def finish(start)
+      if start
+        say(start)
+        exit
+      end
+      begin
+        DraftGame.other_updates
+      rescue SystemExit
+        raise if $game_restarting   # it started the game again itself
+      rescue StandardError, ScriptError => e
+        echoln("Draft install: another update failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      end
+      if relaunchable?
+        say(_INTL("The Pokémon Draft Connector is now {1}. The game will restart by itself.", @installed))
+        exit if relaunch
+      end
+      say(_INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.", @installed))
+      exit
+    end
+
+    # Whether the game can start itself again: the Windows engine (Wine and Proton included) with its Game.exe here.
+    # JoiPlay runs the Windows files without it.
+    def relaunchable?
+      !$joiplay && RUBY_PLATFORM.match?(/mingw|mswin/) && File.file?(EXE)
+    end
+
+    # Starts another copy of the game, in debug mode when this one is; whether it started. `$game_restarting` tells
+    # any other updater that shares the title screen that it's done, so only one copy starts.
+    def relaunch
+      exe = File.expand_path(EXE)
+      Process.detach(Process.spawn([exe, exe], *($DEBUG ? ['debug'] : [])))
+      $game_restarting = true
+    rescue StandardError, ScriptError => e
+      echoln("Draft install: restart failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
+      false
     end
 
     # The package for this game, checked, as [[path, bytes], ...]; or why not (a Symbol, `failure`). Background thread.

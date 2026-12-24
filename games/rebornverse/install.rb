@@ -10,6 +10,12 @@ module DraftGame
     def install_files(files, _version)
       [files, nil]
     end
+
+    # Reborn Tools' update, when it has one waiting (its own title menu entry, asked here so both updates share one
+    # restart). It asks its own question.
+    def other_updates
+      RebornTools.run if defined?(RebornTools) && RebornTools.respond_to?(:available) && RebornTools.available
+    end
   end
 end
 
