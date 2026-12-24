@@ -118,6 +118,7 @@ module DraftRoster
       DraftTracker.learn(link, body)   # the bot's address, so the game moves to it (core/tracker.rb)
       DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
       DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
+      DraftGifts.read(link, body)   # a tournament's prizes and the badge count it waits at (core/gifts.rb)
       @next_read = now + READ_EVERY
       true
     end

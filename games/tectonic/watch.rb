@@ -220,3 +220,9 @@ DraftHook.around('CableClub', :do_trade, :watch, singleton: true) do |game, inde
 end
 
 DraftWatch.hook(pokemon: 'Pokemon', commands: 'CommandMenuList')
+
+# A Cable Club battle with another player's game (Chasm Cable Club's PokeBattle_CableClub, played out by the base
+# pbStartBattle, which it doesn't replace).
+DraftHook.around('PokeBattle_Battle', :pbStartBattle, :link) do |game, *args|
+  DraftGame.online_battle?(self) ? DraftWatch.linked(self) { game.call(*args) } : game.call(*args)
+end

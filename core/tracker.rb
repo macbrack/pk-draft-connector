@@ -152,6 +152,7 @@ module DraftTracker
       claim(id, links, true) unless id.nil?
       @link_stamp = nil
       DraftRoster.look   # the new link's roster is read now, so the marks are there as the save ends
+      DraftGifts.saved   # the prizes this save now keeps are told to the bot (core/gifts.rb)
       now
     rescue StandardError
       nil
@@ -236,13 +237,25 @@ module DraftTracker
     end
 
     # [party, boxes, badges, sprite file, champion, deaths]: each Pokemon as [dex number, species, form, level,
-    # knockouts (core/kills.rb), shiny], eggs left out; the indexes of the badges earned; the player's trainer sprite (it changes with the outfit); whether
+    # knockouts (core/kills.rb), shiny], eggs left out, the party's with who each is and its set too (`set_of`); the indexes of the badges earned; the player's trainer sprite (it changes with the outfit); whether
     # they have beaten the Champion; their death tally ([party wipes, trainer battle resets, wild resets], core/deaths.rb).
     def collect
       return nil unless DraftGame.ready?
       entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) << DraftKills.of(p) << DraftGame.shiny?(p) } }
-      [entries.(DraftGame.party), entries.(DraftGame.boxed), DraftGame.badges, DraftGame.sprite_file,
-       DraftGame.champion?, DraftDeaths.counts]
+      party = DraftGame.party.reject { |p| DraftGame.egg?(p) }
+      [entries.(party).zip(party).map { |e, p| e << set_of(p) }, entries.(DraftGame.boxed), DraftGame.badges,
+       DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts]
+    end
+
+    PARTY_SET = %w[pid item moves ability nature iv ev].freeze
+
+    # Who a party Pokemon is and its set (spec section 2: its personal ID, held item, moves, ability, nature, IVs and
+    # EVs), which a tournament's team lock-in compares; nil when the game can't say who it is.
+    def set_of(pkmn)
+      detail = DraftGame.mon_detail(pkmn)
+      detail['pid'] ? detail.slice(*PARTY_SET) : nil
+    rescue StandardError
+      nil
     end
 
     # The sprite as base64, read once per file; only a PNG (the bot takes no other kind, and a card it refuses
@@ -272,7 +285,8 @@ module DraftTracker
       str = DraftHTTP.method(:json_str)
       mon = ->(m) do
         "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}" \
-          "#{m[4].to_i > 0 ? ",\"k\":#{m[4].to_i}" : ''}#{m[5] == true ? ',"shiny":true' : ''}}"
+          "#{m[4].to_i > 0 ? ",\"k\":#{m[4].to_i}" : ''}#{m[5] == true ? ',"shiny":true' : ''}" \
+          "#{m[6].is_a?(Hash) ? ",#{DraftWatch.json(m[6].compact)[1..-2]}" : ''}}"
       end
       card = card(mons).map do |k, v|
         "#{str.(k)}:#{v.is_a?(Array) ? "[#{v.join(',')}]" : v.is_a?(String) ? str.(v) : v == true ? 'true' : v.to_i}"
@@ -355,7 +369,14 @@ module DraftTracker
     end
 
     def signed?(link, url, sig)
-      want = hmac_sha256(link['code'].to_s, "#{ADDRESS_PREFIX}#{url}").unpack1('H*')
+      signed_line?(link, "#{ADDRESS_PREFIX}#{url}", sig)
+    end
+
+    # Whether `sig` is the signature the link's code gives a roster line (`line`, everything before the signature):
+    # HMAC-SHA256 keyed with the code, in lowercase hex, compared in constant time.
+    def signed_line?(link, line, sig)
+      return false if link.nil?
+      want = hmac_sha256(link['code'].to_s, line).unpack1('H*')
       sig.is_a?(String) && sig.bytesize == want.bytesize && sig.bytes.zip(want.bytes).sum { |a, b| a ^ b }.zero?
     end
 

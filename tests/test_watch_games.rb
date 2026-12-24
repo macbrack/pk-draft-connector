@@ -192,6 +192,20 @@ elsif ARGV[0] == 'tectonic'
   check("Tectonic: a gym win, with its badge and team", [win['kind'], win['vs'], win['badge'], win['b']] ==
         ['gym', 'Leader Helena', 0, 1] && win['team'].map { |m| m['s'] } == %w[EEVEE MEW], e.inspect)
 
+  # A Cable Club battle (Chasm Cable Club's PokeBattle_CableClub, played out by the base pbStartBattle): a link battle,
+  # read with the team and the other player's ids, and none of a trainer battle's reports.
+  class PokeBattle_CableClub < PokeBattle_Battle
+    def initialize(opponent, mine, theirs) super(opponent); @party1, @party2 = mine, theirs end
+  end
+  theirs = Pokemon.new(:ONIX, 50).tap { |m| m.personalID = 99 }
+  PokeBattle_CableClub.new([Struct.new(:full_name).new('Josh')], [$Trainer.party[0]], [theirs]).pbStartBattle
+  e = take.()
+  link = e.find { |x| x['k'] == 'link' }
+  check("Tectonic: a Cable Club battle is a link battle, with the other side's ids",
+        link && link['vs'] == 'Josh' && link['result'] == 'won' && link['team'].length == 1 &&
+          link['team'][0]['pid'] && link['foe'].map { |m| m['pid'] } == [99] && e.none? { |x| x['k'] == 'fight' },
+        e.inspect)
+
   Dir.mktmpdir do |dir|
     Dir.chdir(dir) do
       FileUtils.mkdir_p(['Data', 'Plugins/Chasm Battle', 'Plugins/My Cheats', 'Plugins/Draft Connector',
