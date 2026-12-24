@@ -147,7 +147,7 @@ module DraftInstall
         echoln("Draft install: another update failed: #{e.class}: #{e.message}") if respond_to?(:echoln, true)
       end
       if relaunchable?
-        say(_INTL("The Pokémon Draft Connector is now {1}. The game will restart.", @installed))
+        say(_INTL("The Pokémon Draft Connector is now {1}. The game will restart by itself.", @installed))
         exit if relaunch
       end
       say(_INTL("The Pokémon Draft Connector is now {1}. The game will close: start it again to play.", @installed))

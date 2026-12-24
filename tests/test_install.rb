@@ -214,8 +214,9 @@ Dir.mktmpdir do |folder|
     check("without a Reborn Tools update waiting, it isn't run", install.call && $tool_runs == 0 && $spawned.size == 1)
     $tools = -> {}
     check("a declined Reborn Tools update still restarts once", install.call && $tool_runs == 1 && $spawned.size == 1)
-    $tools = -> { exit }
-    check("one that installs and only closes is restarted over", install.call && $spawned.size == 1)
+    $tools = -> { $said << 'Reborn Tools is now 1.6.0. The game will close: start it again to play.'; exit }
+    check("one that installs and only closes is restarted over, and the player is told not to do it by hand",
+          install.call && $spawned.size == 1 && $said.last.include?('restart by itself'), $said.inspect)
     $tools = -> { $spawned << :tools; $game_restarting = true; exit }
     check("one that restarts the game itself starts no second copy", install.call && $spawned == [:tools], $spawned.inspect)
     $tools = -> { raise 'broke' }

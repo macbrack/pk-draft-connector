@@ -35,7 +35,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   (`DraftGame.install_files`: Tectonic rebuilds the connector's entry in `Data/PluginScripts.rxdata`, which the game
   runs its plugins from outside Debug mode, or tells the player to start once in Debug mode when it can't;
   `DraftGame.other_updates`: another updater on the same title screen runs before the restart, so both share it. Reborn
-  Tools' is `RebornTools.run`; an updater that restarts the game itself sets `$game_restarting` first). Packages are built and signed by `tools/build.rb`.
+  Tools' is `RebornTools.run`; an updater that restarts the game itself sets `$game_restarting` once
+  the new copy has started). Packages are built and signed by `tools/build.rb`.
 - `core/kills.rb`, `DraftKills`: knockouts in trainer battles, kept on each of the player's Pokemon (`@draft_kills`) and
   sent as its `k`: who gets the blow (the move's user, a status's inflicter, the last hitter for a lingering effect,
   nobody for hazards, weather or a foe's own move), told apart by the animation the engine plays before damage
