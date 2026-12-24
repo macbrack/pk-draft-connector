@@ -48,7 +48,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
 - `core/watch.rb`, `DraftWatch`: fair play (poke-drafter's game-sync-spec.md section 8): what the game saw, kept as a
   record in the save (`$PokemonGlobal`'s `@draft_watch`) and sent as the post's `watch`, trimmed once a post is
   accepted, and the save's baseline (every Pokemon in detail, the items, money, badges) the first time it sees a
-  save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, saving,
+  save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, field moves, saving,
   loading and trades are each game's hooks (`games/<game>/watch.rb`, with the engine's shared ones in
   `games/rebornverse/watch.rb`), which also give the game's difficulty, codes and code packs (`fair_settings`,
   `code_packs`), its file digests (`game_files`) and the baseline's reads (`places`, `mon_detail`, `items`). It

@@ -484,6 +484,78 @@ W.ledger['known'].delete(nameless.personalID)
 check("a traded Pokemon whose detail can't be read still goes, without it, and the watch carries on",
       !W.off && part['s'] == 'MEW' && part['o'] == 'none' && !part.key?('pid'), part.inspect)
 
+# ---- field moves ----
+# HiddenMoves.rb: each overworld field move checks for a party Pokemon that knows it (pbCheckMove, Utilities.rb), and
+# in Reborn its golden item with the move's HM; debug mode skips the check ($DEBUG || movefinder || golden).
+def pbCheckMove(move) $Trainer.party.find { |m| m.moves.include?(move) } end
+module PBStuff
+  HMTOGOLDITEM = { CUT: :GOLDENAXE, STRENGTH: :GOLDENGAUNTLET, FLY: :GOLDENWINGS }.freeze
+end
+TMData = Struct.new(:item)
+def getTMFromMove(move) { CUT: TMData.new(:HM01), STRENGTH: TMData.new(:HM04) }[move] end
+$PokemonBag.define_singleton_method(:pbHasItem?) { |item| $bag_counts[item].to_i > 0 }
+def Kernel.pbCut
+  return false unless $DEBUG || pbCheckMove(:CUT) || ($PokemonBag.pbHasItem?(:GOLDENAXE) && $PokemonBag.pbHasItem?(:HM01))
+  $cut_trees += 1
+  true
+end
+FieldMap = Struct.new(:strengthUsed)
+$PokemonMap = FieldMap.new(false)
+def Kernel.pbStrength
+  return true if $PokemonMap.strengthUsed   # Rejuvenation: "Strength made it possible...", while it's in force
+  return false unless $DEBUG || pbCheckMove(:STRENGTH)
+  $PokemonMap.strengthUsed = true
+end
+def Kernel.pbUseHiddenMove(pokemon, move) move == :FLY end
+DraftHook.install
+$cut_trees = 0
+$game_map = Struct.new(:map_id).new(14)
+def pbGetMapNameFromId(id) { 14 => 'Route 1', 15 => 'Route 2' }[id] end
+field = -> { events.().select { |e| e['k'] == 'field_move' } }
+debug_was = $DEBUG
+cutter = Mon.new(:BULBASAUR, 20).tap { |m| m.moves = [:CUT] }
+$Trainer.party << cutter
+W.urgent?
+check("a tree cut by a Pokemon that knows Cut is honest play: nothing to report", Kernel.pbCut && field.().empty? &&
+      !W.urgent?)
+$Trainer.party.delete(cutter)
+check("with no Pokemon that knows it and no debug mode, the game says no and nothing is noted",
+      !Kernel.pbCut && field.().empty?)
+$DEBUG = true
+check("in debug mode with no Pokemon that knows it, the game still cuts the tree", Kernel.pbCut && $cut_trees == 2)
+e = field.()
+check("and the use is noted: the move, the map, and debug mode on", e.length == 1 && e[0]['move'] == 'CUT' &&
+      e[0]['map'] == 'Route 1' && e[0]['debug'] == true, e.inspect)
+check("as something the admins should hear of at once", W.urgent?)
+Kernel.pbCut
+check("a second tree on the same map is the same report, not another", field.().length == 1)
+$game_map.map_id = 15
+Kernel.pbCut
+check("but a tree on another map is another", field.().map { |x| x['map'] } == ['Route 1', 'Route 2'])
+take.()
+$game_map.map_id = 16
+$bag_counts[:GOLDENAXE] = 1
+$bag_counts[:HM01] = 1
+check("the Golden Axe with HM01 is the game's own way, debug mode or not", Kernel.pbCut && field.().empty?)
+$bag_counts[:HM01] = 0
+Kernel.pbCut
+check("the Golden Axe alone isn't (Reborn asks for both)", field.().length == 1, field.().inspect)
+take.()
+$bag_counts.delete(:GOLDENAXE)
+Kernel.pbStrength
+check("Strength turned on with no Pokemon that knows it is noted", field.().map { |x| x['move'] } == ['STRENGTH'])
+take.()
+$game_map.map_id = 17
+check("and Strength answering yes while it's in force isn't another use", Kernel.pbStrength && field.().empty?)
+$PokemonMap.strengthUsed = false
+check("Rejuvenation's debug stand-in (:Debug) flying from the party screen or Smart Travel is noted",
+      Kernel.pbUseHiddenMove(:Debug, :FLY) && field.().map { |x| x['move'] } == ['FLY'], field.().inspect)
+take.()
+$game_map.map_id = 18
+check("a Pokemon that knows the move using it is not", Kernel.pbUseHiddenMove(cutter, :FLY) && field.().empty?)
+$DEBUG = debug_was
+$game_map = nil
+
 # ---- the game's files ----
 require 'tmpdir'
 require 'fileutils'
