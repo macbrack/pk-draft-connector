@@ -25,6 +25,9 @@ module DraftGame
       [files, debug_start(version)]
     end
 
+    # Tectonic has no other updater on its title screen.
+    def other_updates; end
+
     def debug_start(version)
       _INTL("The Pokémon Draft Connector is now {1}. The game will close: start it once with Debug Game.bat to " \
             "load it, then play as usual.", version)

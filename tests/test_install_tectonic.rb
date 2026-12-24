@@ -99,6 +99,9 @@ Dir.mktmpdir do |folder|
     def pbMessageDisplay(window, text) $windows << [:show, window, text] end
     def pbDisposeMessageWindow(window) $windows << [:close, window] end
 
+    spawned = []
+    I.define_singleton_method(:relaunchable?) { true }
+    I.define_singleton_method(:relaunch) { spawned << :new; true }
     write_game('not marshal data')
     begin
       I.run
@@ -112,18 +115,23 @@ Dir.mktmpdir do |folder|
           $windows.first == [:open] && $windows[1][0..1] == [:show, :window] &&
             $windows[1][2].include?('Downloading') && $windows[2] == [:close, :window], $windows.inspect)
 
+    check("an install that needs a Debug start only closes: it isn't restarted into", spawned.empty?)
+
     write_game(compiled_plugins)
+    I.instance_variable_set(:@done, false)   # as after the restart
     exited = false
     begin
       I.run
     rescue SystemExit
       exited = true
     end
-    check("choosing it installs the plugin and its compiled entry, then closes the game",
-          exited && $said.last.include?('now 1.16.0') && File.binread(SCRIPT_PATH) == NEW_SCRIPT &&
+    check("choosing it installs the plugin and its compiled entry, then restarts the game",
+          exited && spawned == [:new] && $said.last.include?('will restart') && File.binread(SCRIPT_PATH) == NEW_SCRIPT &&
             Zlib::Inflate.inflate(read_compiled[1][2][0][1]) == NEW_SCRIPT, $said.inspect)
   end
 end
+
+I.instance_variable_set(:@done, false)
 
 # The title menu: PokemonLoadScreen#pbStartLoadScreen shows its commands through PokemonLoad_Scene.
 class PokemonLoad_Scene
