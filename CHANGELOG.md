@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.27.0 - 2026-12-24
+- Tournament prizes go straight into your bag: when you win a podium place in a league's tournament and pick your item, your game puts it in your bag by itself, once. Save to keep it.
+- Your party is now sent with each Pokemon's held item, moves, ability, nature, IVs and EVs, so a tournament can lock your team in.
+- Online battles in Reborn and Cable Club battles in Tectonic are reported to the draft bot, so a tournament match's result can be confirmed with a press.
+- A tournament that starts at a badge count reminds you to wait for it before taking on the next Gym. It never stops a battle.
+
 ## 1.26.0 - 2026-12-24
 - Fair play now tells a league's admins when a field move (Cut, Surf, Strength, Rock Smash, Waterfall, Dive, Rock Climb, Magma Drift, or Fly and the others through Smart Travel) is used with no Pokemon that knows it and no golden item, as debug mode allows, in Reborn and Rejuvenation. Once a move a map each time the game is started.
 - After "Update Draft Connector" the game now restarts itself on the new version, so you no longer start it again by hand. Where it can't (JoiPlay, the Linux and Mac builds), it closes as before.
