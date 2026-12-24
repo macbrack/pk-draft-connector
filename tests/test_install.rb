@@ -140,6 +140,7 @@ Dir.mktmpdir do |folder|
     check("choosing it asks, installs, says so and closes the game",
           $asked.last.to_s.include?('to 1.16.0') && exited && $said.last.include?('now 1.16.0') &&
             File.read('patch/Mods/zzzz_draft_connector.rb') == SCRIPT, $said.inspect)
+    I.instance_variable_set(:@done, false)   # as after the restart
     File.write('patch/Mods/zzzz_draft_connector.rb', 'old')
     $answer = false
     I.run
@@ -153,6 +154,81 @@ Dir.mktmpdir do |folder|
     I.run
     check("offline is told and changes nothing",
           $said.last.include?("couldn't be downloaded") && File.read('patch/Mods/zzzz_draft_connector.rb') == 'old')
+
+    # Restarting after an install. The engine's platform and Game.exe decide whether it can.
+    package_body = good
+    linux = RUBY_PLATFORM
+    check("a game that isn't the Windows engine closes as before", !I.relaunchable?)
+    Object.send(:remove_const, :RUBY_PLATFORM)
+    Object.const_set(:RUBY_PLATFORM, 'x64-mingw-ucrt')
+    check("the Windows engine without its Game.exe closes too", !I.relaunchable?)
+    File.write('Game.exe', 'exe')
+    $joiplay = true
+    check("and JoiPlay, which runs the files without it", !I.relaunchable?)
+    $joiplay = false
+    check("otherwise it can restart", I.relaunchable?)
+
+    $spawned = []
+    $spawn_fails = false
+    Process.singleton_class.send(:alias_method, :__spawn, :spawn)
+    Process.singleton_class.send(:alias_method, :__detach, :detach)
+    Process.define_singleton_method(:spawn) { |*a| raise Errno::ENOENT if $spawn_fails; $spawned << a; 123 }
+    Process.define_singleton_method(:detach) { |_| nil }
+    install = lambda do
+      I.instance_variable_set(:@done, false)
+      $game_restarting = nil
+      $spawned.clear
+      $said.clear
+      File.write('patch/Mods/zzzz_draft_connector.rb', 'old')
+      begin
+        I.run
+        false
+      rescue SystemExit
+        true
+      end
+    end
+    exe = File.expand_path('Game.exe')
+    check("an install starts the game again, then closes this one",
+          install.call && $spawned == [[[exe, exe]]] && $said.last.include?('will restart') && $game_restarting &&
+            $asked.last.include?('restarts afterwards'), $said.inspect)
+    check("and offers nothing more until it has", I.available.nil?)
+    $DEBUG = true
+    install.call
+    $DEBUG = false
+    check("a game in debug mode restarts in debug mode", $spawned == [[[exe, exe], 'debug']], $spawned.inspect)
+    $spawn_fails = true
+    check("a restart that fails closes the game and says to start it",
+          install.call && $said.last.include?('start it again') && $spawned.empty? && !$game_restarting, $said.inspect)
+    $spawn_fails = false
+
+    # Reborn Tools' waiting update runs before the restart, so the two share one.
+    $tools = nil
+    module RebornTools
+      def self.available() $tools && '1.6.0' end
+      def self.run
+        $tool_runs += 1
+        $tools.call
+      end
+    end
+    $tool_runs = 0
+    check("without a Reborn Tools update waiting, it isn't run", install.call && $tool_runs == 0 && $spawned.size == 1)
+    $tools = -> {}
+    check("a declined Reborn Tools update still restarts once", install.call && $tool_runs == 1 && $spawned.size == 1)
+    $tools = -> { $said << 'Reborn Tools is now 1.6.0. The game will close: start it again to play.'; exit }
+    check("one that installs and only closes is restarted over, and the player is told not to do it by hand",
+          install.call && $spawned.size == 1 && $said.last.include?('restart by itself'), $said.inspect)
+    $tools = -> { $spawned << :tools; $game_restarting = true; exit }
+    check("one that restarts the game itself starts no second copy", install.call && $spawned == [:tools], $spawned.inspect)
+    $tools = -> { raise 'broke' }
+    check("one that fails doesn't stop the restart", install.call && $spawned.size == 1)
+    $tools = nil
+
+    Process.singleton_class.send(:alias_method, :spawn, :__spawn)
+    Process.singleton_class.send(:alias_method, :detach, :__detach)
+    Object.send(:remove_const, :RUBY_PLATFORM)
+    Object.const_set(:RUBY_PLATFORM, linux)
+    File.delete('Game.exe')
+    I.instance_variable_set(:@done, false)
 
     # The overworld's update message points to the title menu while it offers one
     DraftUpdate.need = ['1.16.0', Time.now.to_i + 600]

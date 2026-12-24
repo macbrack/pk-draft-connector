@@ -29,10 +29,14 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
 - `core/install.rb`, `DraftInstall`: updating from the title menu. The offer a roster message carries (an embed beside
   the requirement), kept in `draft_connector.txt`; the release's signed package for this game, fetched from the bot's
   release message and refused unless its signature (`KEY_N`, the `UPDATE_SIGNING_KEY` secret's public half), game,
-  version and every file check out; installing it and closing the game; the title menu entry (`title_menu`). Each
+  version and every file check out; installing it and restarting the game (`relaunch`; it closes instead where the
+  game can't start itself, or must be started in Debug mode); the title menu entry (`title_menu`). Each
   game's `install.rb` names its title scene, colours the entry's panel and says what else an update writes
   (`DraftGame.install_files`: Tectonic rebuilds the connector's entry in `Data/PluginScripts.rxdata`, which the game
-  runs its plugins from outside Debug mode, or tells the player to start once in Debug mode when it can't). Packages are built and signed by `tools/build.rb`.
+  runs its plugins from outside Debug mode, or tells the player to start once in Debug mode when it can't;
+  `DraftGame.other_updates`: another updater on the same title screen runs before the restart, so both share it. Reborn
+  Tools' is `RebornTools.run`; an updater that restarts the game itself sets `$game_restarting` once
+  the new copy has started). Packages are built and signed by `tools/build.rb`.
 - `core/kills.rb`, `DraftKills`: knockouts in trainer battles, kept on each of the player's Pokemon (`@draft_kills`) and
   sent as its `k`: who gets the blow (the move's user, a status's inflicter, the last hitter for a lingering effect,
   nobody for hazards, weather or a foe's own move), told apart by the animation the engine plays before damage
@@ -48,7 +52,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
 - `core/watch.rb`, `DraftWatch`: fair play (poke-drafter's game-sync-spec.md section 8): what the game saw, kept as a
   record in the save (`$PokemonGlobal`'s `@draft_watch`) and sent as the post's `watch`, trimmed once a post is
   accepted, and the save's baseline (every Pokemon in detail, the items, money, badges) the first time it sees a
-  save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, saving,
+  save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, field moves, saving,
   loading and trades are each game's hooks (`games/<game>/watch.rb`, with the engine's shared ones in
   `games/rebornverse/watch.rb`), which also give the game's difficulty, codes and code packs (`fair_settings`,
   `code_packs`), its file digests (`game_files`) and the baseline's reads (`places`, `mon_detail`, `items`). It

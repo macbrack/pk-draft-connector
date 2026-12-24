@@ -1,7 +1,7 @@
 # Fair play in the Rebornverse engine (Reborn and Rejuvenation): what DraftWatch (core/watch.rb) reads from the game,
 # and where it hooks in. Every name here is the engine's own, the same in both games (Scripts/Pokemon.rb, Debug.rb,
-# Save.rb, Load.rb, Trading.rb, Battle.rb, Game_System.rb); each game's own watch.rb adds its difficulty and codes
-# (fair_settings) and, in Reborn, its online trades.
+# Save.rb, Load.rb, Trading.rb, Battle.rb, Game_System.rb, HiddenMoves.rb); each game's own watch.rb adds its
+# difficulty and codes (fair_settings) and, in Reborn, its online trades.
 module DraftGame
   DRAFT_SCRIPT = 'patch/Mods/zzzz_draft_connector.rb'   # the connector itself (tools/build.rb), never a mod to flag
 
@@ -113,6 +113,21 @@ module DraftGame
       respond_to?(lookup, true) ? send(lookup, id).to_s : id.to_s
     end
 
+    # Whether the game's own rules let the player use a field move now, debug mode aside (HiddenMoves.rb): a party
+    # Pokemon that knows it, or one a code lends it (pbCheckMove; Reborn's and Rejuvenation's easyhms), or its golden
+    # item with the move's TM or HM (Reborn checks those beside pbCheckMove, Rejuvenation inside it). Rejuvenation's
+    # pbCheckMove answers :Debug for debug mode with Ctrl held, which is no Pokemon at all.
+    def field_allowed?(move)
+      return true unless respond_to?(:pbCheckMove, true)
+      finder = send(:pbCheckMove, move)
+      return true if finder && finder != :Debug
+      gold = defined?(PBStuff) && PBStuff.const_defined?(:HMTOGOLDITEM) ? PBStuff::HMTOGOLDITEM[move] : nil
+      bag = $PokemonBag
+      return false unless gold && bag.respond_to?(:pbHasItem?) && bag.pbHasItem?(gold)
+      tm = respond_to?(:getTMFromMove, true) ? send(:getTMFromMove, move) : nil
+      tm.nil? || bag.pbHasItem?(tm.respond_to?(:item) ? tm.item : tm)
+    end
+
     def save_count
       $game_system && $game_system.respond_to?(:save_count) ? $game_system.save_count : 0
     end
@@ -181,6 +196,28 @@ DraftHook.around('Object', :pbStartTrade, :watch) do |game, pokemonIndex, newpok
   DraftWatch.trade(pokemonIndex, partner || trainerName, !partner.nil?) do
     game.call(pokemonIndex, newpoke, nickname, trainerName, *rest, **kw)
   end
+end
+
+# The field moves the overworld asks for (HiddenMoves.rb, Kernel's own methods): each answers whether the move was
+# used, and debug mode lets each through with no Pokemon that knows it. Strength answers yes again while it's in
+# force (Rejuvenation), which isn't a use.
+{ pbCut: :CUT, pbRockSmash: :ROCKSMASH, pbStrength: :STRENGTH, pbSurf: :SURF, pbLavaSurf: :MAGMADRIFT,
+  pbWaterfallDialogue: :WATERFALL, pbDive: :DIVE, pbSurfacing: :DIVE, pbRockClimb: :ROCKCLIMB }.each do |name, move|
+  DraftHook.around('Kernel', name, :watch, singleton: true) do |game, *args|
+    active = move == :STRENGTH && $PokemonMap.respond_to?(:strengthUsed) && $PokemonMap.strengthUsed
+    map = DraftGame.map_name   # where it was used: Dive and Surfacing move the player to another map
+    used = game.call(*args)
+    DraftWatch.field_move(move, used, active, map)
+    used
+  end
+end
+
+# The same moves from the party screen and Rejuvenation's Smart Travel (Fly, Flash, Dig, Teleport): the user is the
+# Pokemon that knows the move, or :Debug where Rejuvenation's debug mode stood in for one.
+DraftHook.around('Kernel', :pbUseHiddenMove, :watch, singleton: true) do |game, pokemon, move|
+  used = game.call(pokemon, move)
+  DraftWatch.field_move(move, used) if pokemon == :Debug
+  used
 end
 
 DraftWatch.hook(pokemon: 'PokeBattle_Pokemon', commands: 'CommandList')

@@ -52,6 +52,21 @@ if ARGV[0] == 'rejuvenation'
   check("Rejuvenation: a wild battle starts and names its Pokemon from the foe's party",
         wild.pbStartBattle == :fought && DraftGame.opponent_of(wild) == 'wild RATTATA')
   check("Rejuvenation: an empty foe side is just 'wild'", DraftGame.opponent_of(PokeBattle_Battle.new([[]])) == 'wild')
+  # HiddenMoves.rb and Utilities.rb: pbCheckMove finds the Pokemon (or :Trainer for a golden item), and in debug mode
+  # with Ctrl held answers :Debug, which every field move takes as a Pokemon.
+  $ctrl = false
+  def pbCheckMove(move) $ctrl ? :Debug : nil end
+  def Kernel.pbCut() pbCheckMove(:CUT) ? true : false end
+  DraftHook.install
+  DraftGame.define_singleton_method(:map_name) { 'Goldenwood Forest' }
+  $PokemonGlobal = Object.new   # the save's record of what fair play saw goes on it
+  DraftGame.define_singleton_method(:play_time) { 60 }
+  DraftGame.define_singleton_method(:badges) { [] }
+  cuts = -> { (DraftWatch.ledger || {}).fetch('events', []).select { |e| e['k'] == 'field_move' } }
+  check("Rejuvenation: no Pokemon for Cut and no Ctrl, no cut and nothing noted", !Kernel.pbCut && cuts.().empty?)
+  $ctrl = true
+  check("Rejuvenation: debug mode's Ctrl standing in for the Pokemon cuts the tree, and is noted",
+        Kernel.pbCut && cuts.().map { |e| [e['move'], e['map']] } == [%w[CUT Goldenwood\ Forest]], cuts.().inspect)
   DraftGame.define_singleton_method(:opponent_of) { |_| raise 'boom' }
   check("Rejuvenation: whatever fair play can't read, the battle still starts", wild.pbStartBattle == :fought)
   exit
