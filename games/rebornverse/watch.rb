@@ -205,8 +205,9 @@ end
   pbWaterfallDialogue: :WATERFALL, pbDive: :DIVE, pbSurfacing: :DIVE, pbRockClimb: :ROCKCLIMB }.each do |name, move|
   DraftHook.around('Kernel', name, :watch, singleton: true) do |game, *args|
     active = move == :STRENGTH && $PokemonMap.respond_to?(:strengthUsed) && $PokemonMap.strengthUsed
+    map = DraftGame.map_name   # where it was used: Dive and Surfacing move the player to another map
     used = game.call(*args)
-    DraftWatch.field_move(move, used, active)
+    DraftWatch.field_move(move, used, active, map)
     used
   end
 end

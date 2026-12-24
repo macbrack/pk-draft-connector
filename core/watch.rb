@@ -539,16 +539,16 @@ module DraftWatch
     # A field move the game just let the player use (`used`, what the game's own method returned), noted when nothing
     # the game asks for was there (DraftGame.field_allowed?), as debug mode allows: in Reborn it skips the check, in
     # Rejuvenation holding Ctrl stands in for the Pokemon. `active` is a move already in force (Strength), whose
-    # method answers yes without using it again. Once a move a map a launch, so a run of trees is one report; it's
-    # urgent, since the player can't undo the way it opened.
-    def field_move(move, used, active = false)
+    # method answers yes without using it again; `map` is where it was used. Once a move a map a launch, so a run
+    # of trees is one report; it's urgent, since the player can't undo the way it opened.
+    def field_move(move, used, active = false, map = DraftGame.map_name)
       return unless used && !active
       guard do
         next if DraftGame.field_allowed?(move)
-        key = [move, DraftGame.map_name]
+        key = [move, map]
         next if (@field_seen ||= {})[key]
         @field_seen[key] = true
-        note('field_move', { 'move' => DraftGame.named(:getMoveName, move), 'map' => DraftGame.map_name,
+        note('field_move', { 'move' => DraftGame.named(:getMoveName, move), 'map' => map,
                              'debug' => DraftGame.debug? }.compact)
       end
     end
