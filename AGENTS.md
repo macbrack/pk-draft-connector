@@ -37,6 +37,13 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   `DraftGame.other_updates`: another updater on the same title screen runs before the restart, so both share it. Reborn
   Tools' is `RebornTools.run`; an updater that restarts the game itself sets `$game_restarting` once
   the new copy has started). Packages are built and signed by `tools/build.rb`.
+- `core/gifts.rb`, `DraftGifts`: a league's tournaments (poke-drafter's tourgame.py), lines beside the roster signed
+  with the link's code (`DraftTracker.signed_line?`): a prize put in the bag once on a quiet overworld, kept by id in
+  the save (`@draft_gifts`) and told to the bot as a `gift` event only once a save keeps it (`saved`); the badge count a
+  tournament waits at, only ever told. Each game's `DraftGame` has `item_for`, `item_name` and `give_item`. Link battles
+  against another player's game are `DraftWatch.linked`, wrapped around what plays them out in each game's
+  `watch.rb` (Reborn's `PokeBattle_OnlineBattle#pbStartBattle`; Tectonic's Cable Club through the base one); the
+  party goes out with each Pokemon's set (`DraftTracker.set_of`) for a tournament's team lock-in.
 - `core/kills.rb`, `DraftKills`: knockouts in trainer battles, kept on each of the player's Pokemon (`@draft_kills`) and
   sent as its `k`: who gets the blow (the move's user, a status's inflicter, the last hitter for a lingering effect,
   nobody for hazards, weather or a foe's own move), told apart by the animation the engine plays before damage

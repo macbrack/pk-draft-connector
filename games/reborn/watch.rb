@@ -77,3 +77,9 @@ DraftHook.around('PokeBattle_Battle', :pbSwitchPlayer, :watch) do |game, index, 
   DraftWatch.free_switch if index == 0 && lax && cancancel && @shiftStyle && chosen.is_a?(Integer) && chosen >= 0
   chosen
 end
+
+# An online battle with another player (Scripts/Online/Battle_Online.rb): PokeBattle_OnlineBattle's own pbStartBattle
+# plays it out (the base one it calls first only sets the battle up), so the link battle is read around it.
+DraftHook.around('PokeBattle_OnlineBattle', :pbStartBattle, :link) do |game, *args|
+  DraftWatch.linked(self) { game.call(*args) }
+end

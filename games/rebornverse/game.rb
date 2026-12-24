@@ -71,6 +71,23 @@ module DraftGame
       out
     end
 
+    # A tournament prize's item (core/gifts.rb) by the key the bot gives (LIFEORB): the engine keys items by that
+    # symbol in $cache.items (Scripts/Items.rb); nil when the game has no such item.
+    def item_for(key)
+      items = defined?($cache) && $cache.respond_to?(:items) ? $cache.items : nil
+      sym = key.to_sym
+      items.respond_to?(:key?) && items.key?(sym) ? sym : nil
+    end
+
+    def item_name(item)
+      respond_to?(:getItemName, true) ? getItemName(item).to_s : item.to_s
+    end
+
+    # Into the bag (Scripts/Bag.rb, PokemonBag#pbStoreItem: false when that slot is full).
+    def give_item(item)
+      $PokemonBag.respond_to?(:pbStoreItem) && $PokemonBag.pbStoreItem(item, 1) ? true : false
+    end
+
     # Seconds played, as the trainer card counts them.
     def play_time
       return nil unless defined?(Graphics) && Graphics.respond_to?(:time_passed) && Graphics.respond_to?(:start_playing)

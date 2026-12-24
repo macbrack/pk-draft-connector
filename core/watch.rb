@@ -305,6 +305,28 @@ module DraftWatch
       end
     end
 
+    # A link battle against another player's game, wrapped by each game's watch.rb around the method that plays it
+    # out: the team that goes in, in detail, and the other side's personal ids, as they go in (items used up in the
+    # battle come back after), noted with the result as it ends (spec section 8, `link`). The bot tells a tournament
+    # match from any other battle by those ids, and checks the team against the one locked in.
+    def linked(battle)
+      seen = guard { link_sides(battle) }
+      result = yield
+      guard do
+        decision = battle.instance_variable_get(:@decision) || result
+        note('link', seen.merge('result' => FIGHT_RESULTS[decision] || 'other'))
+      end if seen
+      result
+    end
+
+    def link_sides(battle)
+      return nil if DraftGame.other_character?
+      side = ->(v) { Array(battle.instance_variable_get(v)).flatten.compact.reject { |p| DraftGame.egg?(p) } }
+      { 'vs' => DraftGame.opponent_of(battle),
+        'team' => side.(:@party1).first(6).map { |p| mon_fields(p).merge(DraftGame.mon_detail(p)).compact },
+        'foe' => side.(:@party2).first(6).map { |p| mon_fields(p).merge('pid' => DraftGame.identity(p)['pid']).compact } }
+    end
+
     # Elite Four members and Champions by the title their trainer type gives them (the name the battle shows), then
     # the game's own list.
     def big_fight(vs)

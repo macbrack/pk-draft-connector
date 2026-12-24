@@ -96,6 +96,22 @@ module DraftGame
       out
     end
 
+    # A tournament prize's item (core/gifts.rb) by the key the bot gives (LIFEORB): GameData::Item's id; nil when
+    # the game has no such item.
+    def item_for(key)
+      sym = key.to_sym
+      defined?(GameData::Item) && GameData::Item.exists?(sym) ? sym : nil
+    end
+
+    def item_name(item)
+      GameData::Item.get(item).name.to_s
+    end
+
+    # Into the bag (Chasm Other/Items/ItemBag.rb: all or nothing, false when it has no room).
+    def give_item(item)
+      $PokemonBag.respond_to?(:pbStoreAllOrNone) && $PokemonBag.pbStoreAllOrNone(item, 1) ? true : false
+    end
+
     # Seconds played, as the trainer card counts them.
     def play_time
       return nil unless defined?(Graphics) && Graphics.respond_to?(:frame_count) && Graphics.respond_to?(:frame_rate)
