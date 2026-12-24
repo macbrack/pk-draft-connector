@@ -109,7 +109,7 @@ module DraftGame
 
     # Into the bag (Chasm Other/Items/ItemBag.rb: all or nothing, false when it has no room).
     def give_item(item)
-      $PokemonBag.respond_to?(:pbStoreAllOrNone) && $PokemonBag.pbStoreAllOrNone(item, 1) == true
+      $PokemonBag.respond_to?(:pbStoreAllOrNone) && $PokemonBag.pbStoreAllOrNone(item, 1) ? true : false
     end
 
     # Seconds played, as the trainer card counts them.

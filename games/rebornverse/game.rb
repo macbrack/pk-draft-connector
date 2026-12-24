@@ -85,7 +85,7 @@ module DraftGame
 
     # Into the bag (Scripts/Bag.rb, PokemonBag#pbStoreItem: false when that slot is full).
     def give_item(item)
-      $PokemonBag.respond_to?(:pbStoreItem) && $PokemonBag.pbStoreItem(item, 1) == true
+      $PokemonBag.respond_to?(:pbStoreItem) && $PokemonBag.pbStoreItem(item, 1) ? true : false
     end
 
     # Seconds played, as the trainer card counts them.
