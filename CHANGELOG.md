@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.0 - 2026-12-24
+- Fair play now tells a league's admins when a field move (Cut, Surf, Strength, Rock Smash, Waterfall, Dive, Rock Climb, Magma Drift, or Fly and the others through Smart Travel) is used with no Pokemon that knows it and no golden item, as debug mode allows, in Reborn and Rejuvenation. Once a move a map each time the game is started.
+- After "Update Draft Connector" the game now restarts itself on the new version, so you no longer start it again by hand. Where it can't (JoiPlay, the Linux and Mac builds), it closes as before.
+- Reborn: when you update the Draft Connector and Reborn Tools has an update waiting too, you're asked about that one first, so one restart covers both.
+
 ## 1.25.0 - 2026-12-23
 - Your shinies show in your draft boxes: the sync now says which of your Pokemon are shiny, and the bot draws them in their shiny colours.
 
