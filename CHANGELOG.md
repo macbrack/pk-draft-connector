@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.28.0 - 2026-12-25
+- A gym win now tells the draft bot how each Pokemon came out of the battle (HP left, its status, or fainted), so the #progress post can show it.
+
 ## 1.27.0 - 2026-12-24
 - Tournament prizes go straight into your bag: when you win a podium place in a league's tournament and pick your item, your game puts it in your bag by itself, once. Save to keep it.
 - Your party is now sent with each Pokemon's held item, moves, ability, nature, IVs and EVs, so a tournament can lock your team in.
