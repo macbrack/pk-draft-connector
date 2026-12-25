@@ -16,10 +16,12 @@ DraftGame.define_singleton_method(:play_time) { $t }
 
 # Scripts/Pokemon.rb: every Pokemon the game makes goes through new; a copy through clone or Marshal.
 class PokeBattle_Pokemon
-  attr_accessor :species, :dexnum, :form, :level, :personalID, :exp, :iv, :ev, :moves, :item, :trainerID, :eggsteps
+  attr_accessor :species, :dexnum, :form, :level, :personalID, :exp, :iv, :ev, :moves, :item, :trainerID, :eggsteps,
+                :hp, :totalhp, :status
   def initialize(species, level, player = nil, withMoves = true, form = 0)
     @species, @level, @form, @dexnum = species, level, form, { BULBASAUR: 1, RATTATA: 19, NINJASK: 291, SHEDINJA: 292, MEW: 151 }[species] || 0
     @personalID, @exp, @iv, @ev, @moves, @item, @trainerID, @eggsteps = rand(2**32), level**3, [10] * 6, [0] * 6, [], nil, 111, 0
+    @hp = @totalhp = level * 3
   end
   def isEgg?; @eggsteps > 0; end
 end
@@ -313,9 +315,15 @@ $Trainer.party[0].item = :LEFTOVERS
 $Trainer.party[0].moves = %i[TACKLE VINEWHIP]
 egg = Mon.new(:MEW, 1).tap { |m| m.eggsteps = 100 }
 $Trainer.party << egg
+fainted = Mon.new(:RATTATA, 12).tap { |m| m.status = :POISON }
+$Trainer.party << fainted
 look.(); take.()
 W.urgent?   # what came before is done with
-PokeBattle_Battle.new([Foe.new('Florinia')], []).pbStartBattle
+PokeBattle_Battle.new([Foe.new('Florinia')], []).pbStartBattle do   # the battle writes its damage to the party
+  $Trainer.party[0].hp = 7
+  $Trainer.party[0].status = :BURN
+  fainted.hp = 0
+end
 look.()
 check("a trainer battle won is nothing by itself", events.().empty?, events.().inspect)
 f = W.ledger['events'].select(&fight)
@@ -333,7 +341,18 @@ lead = win['team'][0]
 check("and the team that won it: each Pokemon with its held item and moves, eggs left out",
       win['team'].length == $Trainer.party.length - 1 && lead['s'] == 'BULBASAUR' && lead['item'] == 'LEFTOVERS' &&
       lead['moves'] == %w[TACKLE VINEWHIP] && win['team'].none? { |m| m['l'] == 1 }, win['team'].inspect)
+check("with how each came out of it: HP left, its most and its status, none once fainted",
+      [lead['hp'], lead['mhp'], lead['st']] == [7, 30, 'BURN'] &&
+      win['team'].last.values_at('hp', 'mhp', 'st') == [0, 36, nil], win['team'].inspect)
+check("an engine that numbers its statuses is read the same; a Pokemon with no HP to read sends none",
+      W.vitals(Mon.new(:MEW, 5).tap { |m| m.status = 2 }) == { 'hp' => 15, 'mhp' => 15, 'st' => 'POISON' } &&
+      W.vitals(Mon.new(:MEW, 5).tap { |m| m.status = 0 })['st'].nil? &&
+      W.vitals(Mon.new(:MEW, 5).tap { |m| m.status = :NONE })['st'].nil? &&   # Tectonic's none
+      W.vitals(Struct.new(:species).new(:MEW)) == {})
 $Trainer.party.delete(egg)
+$Trainer.party.delete(fainted)
+fainted.hp = 36
+$Trainer.party[0].hp, $Trainer.party[0].status = 30, nil
 look.(); take.()
 
 PokeBattle_Battle.new([Foe.new('Corey')], [], false, 2).pbStartBattle

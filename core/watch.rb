@@ -39,6 +39,7 @@ module DraftWatch
   SLACK = 5                  # seconds of play time a save and its load may differ by
   BADGE_AFTER = 600          # seconds of play a badge may come after the battle that won it
   FIGHT_RESULTS = { 1 => 'won', 2 => 'lost', 5 => 'draw' }.freeze   # the engine's battle decisions, as a fight's result
+  NUMBERED_STATUSES = %w[SLEEP POISON BURN PARALYSIS FROZEN].freeze   # PBStatuses 1-5, where an engine numbers them
 
   @context = nil             # what the game is doing that makes Pokemon: ['debug'], ['trade', who], ['online', who]
   @session = nil
@@ -279,12 +280,14 @@ module DraftWatch
     def fight(vs)
       guard do
         next nil if DraftGame.other_character?
-        team = DraftGame.party.reject { |p| DraftGame.egg?(p) }.map do |p|
+        mons = DraftGame.party.reject { |p| DraftGame.egg?(p) }
+        team = mons.map do |p|
           detail = DraftGame.mon_detail(p)
           mon_fields(p).merge('item' => detail['item'], 'moves' => detail['moves']).compact
         end
+        # :mons, the Pokemon themselves, never sent: how they came out of it is read off them as it ends (`fought`)
         { 'vs' => vs, 'map' => DraftGame.map_name, 'team' => team, 'settings' => settings,
-          'badges' => DraftGame.badges, 't' => DraftGame.play_time.to_i }
+          'badges' => DraftGame.badges, 't' => DraftGame.play_time.to_i, mons: mons }
       end
     end
 
@@ -299,6 +302,7 @@ module DraftWatch
                         'result' => FIGHT_RESULTS[decision] || 'other' }.compact)
         next if decision != 1
         fight['switches'] = @switches if @switches.positive?   # taken in it: its win says so (`switched` follows)
+        fight['team'] = fight['team'].zip(fight[:mons] || []).map { |m, p| p ? m.merge(vitals(p)) : m }
         kind = big_fight(fight['vs'])
         @won = kind ? nil : fight
         note('win', win_fields(fight, kind)) if kind
@@ -345,6 +349,19 @@ module DraftWatch
       return if got.empty?
       @won = nil
       note('win', win_fields(won, 'gym').merge('badge' => got.min))
+    end
+
+    # How a Pokemon came out of a battle, read as it ends (the battle writes its HP and status through to the party's
+    # Pokemon, and nothing has healed them yet): its HP, its most and its status (none once fainted, as the engine
+    # clears it), for the #progress post. An engine that numbers its statuses (PBStatuses 1-5) is named as one that
+    # keys them (:POISON).
+    def vitals(mon)
+      hp = mon.respond_to?(:hp) ? mon.hp : nil
+      return {} unless hp.is_a?(Integer)
+      st = mon.respond_to?(:status) ? mon.status : nil
+      st = st.positive? ? NUMBERED_STATUSES[st - 1] : nil if st.is_a?(Integer)
+      st = nil if hp <= 0 || st == :NONE
+      { 'hp' => hp, 'mhp' => mon.respond_to?(:totalhp) ? mon.totalhp.to_i : nil, 'st' => st&.to_s&.upcase }.compact
     end
 
     def win_fields(fight, kind)
