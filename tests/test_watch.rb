@@ -504,16 +504,20 @@ check("a traded Pokemon whose detail can't be read still goes, without it, and t
       !W.off && part['s'] == 'MEW' && part['o'] == 'none' && !part.key?('pid'), part.inspect)
 
 # ---- field moves ----
-# HiddenMoves.rb: each overworld field move checks for a party Pokemon that knows it (pbCheckMove, Utilities.rb), and
-# in Reborn its golden item with the move's HM; debug mode skips the check ($DEBUG || movefinder || golden).
+# HiddenMoves.rb: each overworld field move checks the badge (Reborn's BADGEFOR<move>) and a party Pokemon that knows
+# it (pbCheckMove, Utilities.rb) or the golden item with the move's HM; debug mode skips the Pokemon. MacLeod's rule:
+# only the HM (getTMFromMove's item) and the badge count, whoever knows the move.
 def pbCheckMove(move) $Trainer.party.find { |m| m.moves.include?(move) } end
-module PBStuff
-  HMTOGOLDITEM = { CUT: :GOLDENAXE, STRENGTH: :GOLDENGAUNTLET, FLY: :GOLDENWINGS }.freeze
-end
+HIDDENMOVESCOUNTBADGES = false
+BADGEFORCUT = 0
+BADGEFORSTRENGTH = 3
+BADGEFORFLY = 5
+BADGEFORLAVASURF = 6
 TMData = Struct.new(:item)
-def getTMFromMove(move) { CUT: TMData.new(:HM01), STRENGTH: TMData.new(:HM04) }[move] end
+def getTMFromMove(move) { CUT: TMData.new(:HM01), STRENGTH: TMData.new(:HM04), FLY: TMData.new(:HM02) }[move] end
 $PokemonBag.define_singleton_method(:pbHasItem?) { |item| $bag_counts[item].to_i > 0 }
 def Kernel.pbCut
+  return false unless $Trainer.badges[BADGEFORCUT]
   return false unless $DEBUG || pbCheckMove(:CUT) || ($PokemonBag.pbHasItem?(:GOLDENAXE) && $PokemonBag.pbHasItem?(:HM01))
   $cut_trees += 1
   true
@@ -525,26 +529,31 @@ def Kernel.pbStrength
   return false unless $DEBUG || pbCheckMove(:STRENGTH)
   $PokemonMap.strengthUsed = true
 end
-def Kernel.pbUseHiddenMove(pokemon, move) move == :FLY end
+def Kernel.pbUseHiddenMove(pokemon, move) %i[FLY DIG].include?(move) end
 DraftHook.install
 $cut_trees = 0
 $game_map = Struct.new(:map_id).new(14)
 def pbGetMapNameFromId(id) { 14 => 'Route 1', 15 => 'Route 2' }[id] end
 field = -> { events.().select { |e| e['k'] == 'field_move' } }
 debug_was = $DEBUG
+badges_was = $Trainer.badges
+$Trainer.badges = [true]
+$bag_counts[:HM01] = 1
 cutter = Mon.new(:BULBASAUR, 20).tap { |m| m.moves = [:CUT] }
 $Trainer.party << cutter
 W.urgent?
-check("a tree cut by a Pokemon that knows Cut is honest play: nothing to report", Kernel.pbCut && field.().empty? &&
+check("a tree cut with HM01 and the badge is honest play: nothing to report", Kernel.pbCut && field.().empty? &&
       !W.urgent?)
 $Trainer.party.delete(cutter)
-check("with no Pokemon that knows it and no debug mode, the game says no and nothing is noted",
-      !Kernel.pbCut && field.().empty?)
 $DEBUG = true
-check("in debug mode with no Pokemon that knows it, the game still cuts the tree", Kernel.pbCut && $cut_trees == 2)
+check("with HM01 and the badge, debug mode cutting with no Pokemon that knows Cut isn't flagged (MacLeod's rule)",
+      Kernel.pbCut && field.().empty?)
+$bag_counts[:HM01] = 0
+check("without HM01, debug mode still cuts the tree", Kernel.pbCut && $cut_trees == 3)
 e = field.()
-check("and the use is noted: the move, the map, and debug mode on", e.length == 1 && e[0]['move'] == 'CUT' &&
-      e[0]['map'] == 'Route 1' && e[0]['debug'] == true, e.inspect)
+check("and the use is noted: the move, the map, what the player lacks, and debug mode on",
+      e.length == 1 && e[0]['move'] == 'CUT' && e[0]['map'] == 'Route 1' && e[0]['lacks'] == ['HM01'] &&
+      e[0]['debug'] == true, e.inspect)
 check("as something the admins should hear of at once", W.urgent?)
 Kernel.pbCut
 check("a second tree on the same map is the same report, not another", field.().length == 1)
@@ -552,27 +561,29 @@ $game_map.map_id = 15
 Kernel.pbCut
 check("but a tree on another map is another", field.().map { |x| x['map'] } == ['Route 1', 'Route 2'])
 take.()
+$DEBUG = debug_was
 $game_map.map_id = 16
-$bag_counts[:GOLDENAXE] = 1
-$bag_counts[:HM01] = 1
-check("the Golden Axe with HM01 is the game's own way, debug mode or not", Kernel.pbCut && field.().empty?)
-$bag_counts[:HM01] = 0
-Kernel.pbCut
-check("the Golden Axe alone isn't (Reborn asks for both)", field.().length == 1, field.().inspect)
+$Trainer.party << cutter
+check("a Pokemon that knows Cut doesn't stand in for HM01: still noted, debug mode off", Kernel.pbCut &&
+      field.().map { |x| [x['lacks'], x['debug']] } == [[['HM01'], false]], field.().inspect)
+$Trainer.party.delete(cutter)
 take.()
-$bag_counts.delete(:GOLDENAXE)
+$DEBUG = true
 Kernel.pbStrength
-check("Strength turned on with no Pokemon that knows it is noted", field.().map { |x| x['move'] } == ['STRENGTH'])
+check("Strength without HM04 or its badge says both", field.().map { |x| [x['move'], x['lacks']] } ==
+      [['STRENGTH', ['HM04', 'badge 4']]], field.().inspect)
 take.()
 $game_map.map_id = 17
 check("and Strength answering yes while it's in force isn't another use", Kernel.pbStrength && field.().empty?)
 $PokemonMap.strengthUsed = false
-check("Rejuvenation's debug stand-in (:Debug) flying from the party screen or Smart Travel is noted",
-      Kernel.pbUseHiddenMove(:Debug, :FLY) && field.().map { |x| x['move'] } == ['FLY'], field.().inspect)
+check("Fly from the party screen without HM02 or its badge is noted, whoever flies",
+      Kernel.pbUseHiddenMove(cutter, :FLY) && field.().map { |x| [x['move'], x['lacks']] } ==
+      [['FLY', ['HM02', 'badge 6']]], field.().inspect)
 take.()
-$game_map.map_id = 18
-check("a Pokemon that knows the move using it is not", Kernel.pbUseHiddenMove(cutter, :FLY) && field.().empty?)
+check("a move no badge gates (Dig) isn't judged", Kernel.pbUseHiddenMove(cutter, :DIG) && field.().empty?)
 $DEBUG = debug_was
+$Trainer.badges = badges_was
+$bag_counts.delete(:HM01)
 $game_map = nil
 
 # ---- the game's files ----

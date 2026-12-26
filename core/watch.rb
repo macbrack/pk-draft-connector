@@ -18,8 +18,8 @@
 # - Play without the connector: each save it writes records the play time and save count; a save loaded later that
 #   has more of either was played (and saved) without the connector, and the difference is reported. A save whose
 #   Pokemon or money differ from what was written was changed outside the game.
-# - Field moves (Cut, Surf, Strength...) used with nothing the game normally asks for: no party Pokemon that knows the
-#   move and no item that stands in for one, as debug mode lets a player do. Once a move a map a launch.
+# - Field moves (Cut, Surf, Strength...) used without the HM (or the TM that stands for one) or the badge they need,
+#   as debug mode lets a player do, whoever knows the move. Once a move a map a launch.
 # - Trades: with in-game characters and, where the game has them, with other players; a trade with another player
 #   carries both Pokemon in full (personal ID, original trainer, IVs, EVs) and where this save had them from.
 # - The game's files: a digest of its scripts and each mod file, once per launch.
@@ -575,19 +575,20 @@ module DraftWatch
       end
     end
 
-    # A field move the game just let the player use (`used`, what the game's own method returned), noted when nothing
-    # the game asks for was there (DraftGame.field_allowed?), as debug mode allows: in Reborn it skips the check, in
-    # Rejuvenation holding Ctrl stands in for the Pokemon. `active` is a move already in force (Strength), whose
+    # A field move the game just let the player use (`used`, what the game's own method returned), noted when the
+    # player lacks the HM (or the TM that stands for one) or the badge it needs (DraftGame.field_missing), whoever
+    # knows the move (MacLeod's rule), as debug mode allows. `active` is a move already in force (Strength), whose
     # method answers yes without using it again; `map` is where it was used. Once a move a map a launch, so a run
     # of trees is one report; it's urgent, since the player can't undo the way it opened.
     def field_move(move, used, active = false, map = DraftGame.map_name)
       return unless used && !active
       guard do
-        next if DraftGame.field_allowed?(move)
+        lacks = DraftGame.field_missing(move)
+        next if lacks.nil? || lacks.empty?
         key = [move, map]
         next if (@field_seen ||= {})[key]
         @field_seen[key] = true
-        note('field_move', { 'move' => DraftGame.named(:getMoveName, move), 'map' => map,
+        note('field_move', { 'move' => DraftGame.named(:getMoveName, move), 'map' => map, 'lacks' => lacks,
                              'debug' => DraftGame.debug? }.compact)
       end
     end

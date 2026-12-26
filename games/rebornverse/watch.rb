@@ -113,19 +113,30 @@ module DraftGame
       respond_to?(lookup, true) ? send(lookup, id).to_s : id.to_s
     end
 
-    # Whether the game's own rules let the player use a field move now, debug mode aside (HiddenMoves.rb): a party
-    # Pokemon that knows it, or one a code lends it (pbCheckMove; Reborn's and Rejuvenation's easyhms), or its golden
-    # item with the move's TM or HM (Reborn checks those beside pbCheckMove, Rejuvenation inside it). Rejuvenation's
-    # pbCheckMove answers :Debug for debug mode with Ctrl held, which is no Pokemon at all.
-    def field_allowed?(move)
-      return true unless respond_to?(:pbCheckMove, true)
-      finder = send(:pbCheckMove, move)
-      return true if finder && finder != :Debug
-      gold = defined?(PBStuff) && PBStuff.const_defined?(:HMTOGOLDITEM) ? PBStuff::HMTOGOLDITEM[move] : nil
-      bag = $PokemonBag
-      return false unless gold && bag.respond_to?(:pbHasItem?) && bag.pbHasItem?(gold)
+    # What the player lacks of what a field move asks for (MacLeod: the HM and the badge, whoever knows the move):
+    # the move's HM or TM (getTMFromMove; Reborn's TMX for Rock Smash, Rock Climb, Magma Drift and Flash), by name, and
+    # the badge it needs ("badge 3", or "3 badges" where the game counts them: HIDDENMOVESCOUNTBADGES). nil for a move
+    # no badge gates (Dig, Teleport, Sweet Scent), which isn't judged.
+    def field_missing(move)
+      badge = field_badge(move)
+      return nil if badge.nil?
+      out = []
       tm = respond_to?(:getTMFromMove, true) ? send(:getTMFromMove, move) : nil
-      tm.nil? || bag.pbHasItem?(tm.respond_to?(:item) ? tm.item : tm)
+      item = tm.respond_to?(:item) ? tm.item : tm   # Reborn gives the item's data, Rejuvenation its id
+      bag = $PokemonBag
+      out << named(:getItemName, item) if item && bag.respond_to?(:pbHasItem?) && !bag.pbHasItem?(item)
+      counted = defined?(HIDDENMOVESCOUNTBADGES) && HIDDENMOVESCOUNTBADGES
+      have = counted ? $Trainer.numbadges >= badge : badges.include?(badge)
+      out << (counted ? "#{badge} badges" : "badge #{badge + 1}") unless have
+      out
+    end
+
+    # The badge a field move needs: Rejuvenation's HM_TO_BADGE, Reborn's BADGEFOR<move> constants (Magma Drift's is
+    # BADGEFORLAVASURF).
+    def field_badge(move)
+      return HM_TO_BADGE[move] if defined?(HM_TO_BADGE) && HM_TO_BADGE.is_a?(Hash)
+      name = :"BADGEFOR#{move == :MAGMADRIFT ? 'LAVASURF' : move}"
+      Object.const_defined?(name) ? Object.const_get(name) : nil
     end
 
     def save_count
@@ -199,8 +210,7 @@ DraftHook.around('Object', :pbStartTrade, :watch) do |game, pokemonIndex, newpok
 end
 
 # The field moves the overworld asks for (HiddenMoves.rb, Kernel's own methods): each answers whether the move was
-# used, and debug mode lets each through with no Pokemon that knows it. Strength answers yes again while it's in
-# force (Rejuvenation), which isn't a use.
+# used. Strength answers yes again while it's in force (Rejuvenation), which isn't a use.
 { pbCut: :CUT, pbRockSmash: :ROCKSMASH, pbStrength: :STRENGTH, pbSurf: :SURF, pbLavaSurf: :MAGMADRIFT,
   pbWaterfallDialogue: :WATERFALL, pbDive: :DIVE, pbSurfacing: :DIVE, pbRockClimb: :ROCKCLIMB }.each do |name, move|
   DraftHook.around('Kernel', name, :watch, singleton: true) do |game, *args|
@@ -212,11 +222,10 @@ end
   end
 end
 
-# The same moves from the party screen and Rejuvenation's Smart Travel (Fly, Flash, Dig, Teleport): the user is the
-# Pokemon that knows the move, or :Debug where Rejuvenation's debug mode stood in for one.
+# The same moves from the party screen and Rejuvenation's Smart Travel (Fly, Flash, Surf...), whoever uses them.
 DraftHook.around('Kernel', :pbUseHiddenMove, :watch, singleton: true) do |game, pokemon, move|
   used = game.call(pokemon, move)
-  DraftWatch.field_move(move, used) if pokemon == :Debug
+  DraftWatch.field_move(move, used)
   used
 end
 
