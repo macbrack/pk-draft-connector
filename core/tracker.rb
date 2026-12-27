@@ -243,7 +243,7 @@ module DraftTracker
       return nil unless DraftGame.ready?
       entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) << DraftKills.of(p) << DraftGame.shiny?(p) } }
       party = DraftGame.party.reject { |p| DraftGame.egg?(p) }
-      [entries.(party).zip(party).map { |e, p| e << set_of(p) }, entries.(DraftGame.boxed), DraftGame.badges,
+      [entries.(party).zip(party).map { |e, p| e << shown(p).merge(set_of(p) || {}) }, entries.(DraftGame.boxed), DraftGame.badges,
        DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts]
     end
 
@@ -256,6 +256,15 @@ module DraftTracker
       detail['pid'] ? detail.slice(*PARTY_SET) : nil
     rescue StandardError
       nil
+    end
+
+    # How a party Pokemon looks on a stream overlay (spec section 2): its nickname and its HP and status now
+    # (DraftWatch.vitals, as a won battle's team reads them). In the post's fingerprint, so the overlay keeps up after
+    # a battle or a heal; {} when the game can't say.
+    def shown(pkmn)
+      { 'n' => (pkmn.name.to_s if pkmn.respond_to?(:name)) }.merge(DraftWatch.vitals(pkmn)).compact
+    rescue StandardError
+      {}
     end
 
     # The sprite as base64, read once per file; only a PNG (the bot takes no other kind, and a card it refuses
@@ -286,7 +295,7 @@ module DraftTracker
       mon = ->(m) do
         "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}" \
           "#{m[4].to_i > 0 ? ",\"k\":#{m[4].to_i}" : ''}#{m[5] == true ? ',"shiny":true' : ''}" \
-          "#{m[6].is_a?(Hash) ? ",#{DraftWatch.json(m[6].compact)[1..-2]}" : ''}}"
+          "#{m[6].is_a?(Hash) && !m[6].compact.empty? ? ",#{DraftWatch.json(m[6].compact)[1..-2]}" : ''}}"
       end
       card = card(mons).map do |k, v|
         "#{str.(k)}:#{v.is_a?(Array) ? "[#{v.join(',')}]" : v.is_a?(String) ? str.(v) : v == true ? 'true' : v.to_i}"
