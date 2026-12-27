@@ -47,6 +47,11 @@ check("and nothing is kept on disk for it", L.cached.fetch(DraftRoster.key(LINK)
 
 # The report: nothing without the pack
 check("a game without Reborn Tools reports no packs", L.report == {})
+module CandyMultiplier
+  def self.multiplier = 20
+end
+check("the Candy Multiplier without the pack's core still multiplies, so it's reported as keeping to no limit",
+      L.report == { 'reborn-tools' => { 'follows' => false, 'set' => { 'candy' => 20 }, 'limits' => {} } }, L.report.inspect)
 
 # Reborn Tools' settings, as its core keeps them (patch/Mods/zzzz_0_reborn_tools.rb)
 module RebornSettings

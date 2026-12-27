@@ -51,11 +51,19 @@ module DraftGame
     # in a pack that keeps to them, `follows`; the player's own choice in an older one): true or false for
     # a switch, the amount or false (off) for an amount.
     def pack_settings
-      return {} unless defined?(RebornSettings) && RebornSettings.respond_to?(:list) && RebornSettings.respond_to?(:value)
+      return candy_alone unless defined?(RebornSettings) && RebornSettings.respond_to?(:list) && RebornSettings.respond_to?(:value)
       set = RebornSettings.list.to_h { |s| [s.tag.to_s, RebornSettings.value(s.tag)] }
                           .select { |_, v| v == true || v == false || v.is_a?(Integer) }
       version = defined?(RebornTools::VERSION) ? RebornTools::VERSION.to_s : nil
       { 'reborn-tools' => { 'version' => version, 'follows' => RebornSettings.respond_to?(:limit), 'set' => set }.compact }
+    end
+
+    # The Candy Multiplier works without the pack's core (its own 20x; the standalone mod from before the pack too),
+    # where no limit reaches it: reported, so a draft that limits candies sees it.
+    def candy_alone
+      return {} unless defined?(CandyMultiplier) && CandyMultiplier.respond_to?(:multiplier)
+      found = CandyMultiplier.multiplier
+      found == false || found.is_a?(Integer) ? { 'reborn-tools' => { 'follows' => false, 'set' => { 'candy' => found } } } : {}
     end
 
     # Each code's switch with every name it has, worked out once (the table doesn't change while the game runs).
