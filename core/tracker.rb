@@ -236,19 +236,28 @@ module DraftTracker
       nil
     end
 
-    # [party, boxes, badges, sprite file, champion, deaths, pc]: each Pokemon as [dex number, species, form, level,
-    # knockouts (core/kills.rb), shiny], eggs left out, the party's with who each is and its set too (`set_of`), a boxed
-    # one's with its box and slot; the indexes of the badges earned; the player's trainer sprite (it changes with the
-    # outfit); whether they have beaten the Champion; their death tally ([party wipes, trainer battle resets, wild
-    # resets], core/deaths.rb); the boxes as [index, name, size] (spec section 2's `pc`, for the box on a stream).
+    # [party, boxes, badges, sprite file, champion, deaths, pc, learn]: each Pokemon as [dex number, species, form,
+    # level, knockouts (core/kills.rb), shiny], eggs left out, each with who it is and its set too (`set_of`), the
+    # party's with how it looks on a stream (`shown`), a boxed one's with its box and slot; the indexes of the badges
+    # earned; the player's trainer sprite (it changes with the outfit); whether they have beaten the Champion; their
+    # death tally ([party wipes, trainer battle resets, wild resets], core/deaths.rb); the boxes as [index, name, size]
+    # (spec section 2's `pc`, for the box on a stream); what the player can teach now (`learnable`, spec section 2's
+    # `learn`). Sets are read once per Pokemon and kept while it stays the same (`set_of`), since a full PC holds
+    # hundreds and this runs every few seconds.
     def collect
       return nil unless DraftGame.ready?
+      @sets_before, @sets = @sets, {}.compare_by_identity
       entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) << DraftKills.of(p) << DraftGame.shiny?(p) } }
       party = DraftGame.party.reject { |p| DraftGame.egg?(p) }
       pc = DraftGame.storage
-      boxed = pc.flat_map { |i, _, _, mons| mons.map { |slot, p| entries.([p])[0] << { 'b' => i, 'p' => slot } } }
+      boxed = pc.flat_map do |i, _, _, mons|
+        mons.map { |slot, p| entries.([p])[0] << { 'b' => i, 'p' => slot }.merge(set_of(p) || {}) }
+      end
       [entries.(party).zip(party).map { |e, p| e << shown(p).merge(set_of(p) || {}) }, boxed, DraftGame.badges,
-       DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts, pc.map { |i, name, size, _| [i, name, size] }]
+       DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts, pc.map { |i, name, size, _| [i, name, size] },
+       learnable]
+    ensure
+      @sets_before = nil
     end
 
     # A game's PC boxes, given as [box, index] pairs, as `DraftGame.storage` gives them: [index, name, size,
@@ -261,15 +270,35 @@ module DraftTracker
       end
     end
 
-    PARTY_SET = %w[pid item moves ability nature iv ev].freeze
+    SET = %w[pid item moves ability nature iv ev].freeze
 
-    # Who a party Pokemon is and its set (spec section 2: its personal ID, held item, moves, ability, nature, IVs and
-    # EVs), which a tournament's team lock-in compares; nil when the game can't say who it is.
+    # Who a Pokemon is and its set (spec section 2: its personal ID, held item, moves, ability, nature, IVs and EVs):
+    # a tournament's team lock-in compares the party's, and the bot weighs what every Pokemon knows. nil when the game
+    # can't say who it is. Kept per Pokemon while what play changes about it (DraftGame.mon_digest), its ability and
+    # its nature stay the same, so a PC that hasn't changed is never read in detail again.
     def set_of(pkmn)
-      detail = DraftGame.mon_detail(pkmn)
-      detail['pid'] ? detail.slice(*PARTY_SET) : nil
+      key = [DraftGame.mon_digest(pkmn), (pkmn.ability if pkmn.respond_to?(:ability)),
+             (pkmn.nature if pkmn.respond_to?(:nature))]
+      known = (@sets_before && @sets_before[pkmn]) || (@sets && @sets[pkmn])
+      set = known && known[0] == key ? known[1] : read_set(pkmn)
+      (@sets ||= {}.compare_by_identity)[pkmn] = [key, set]
+      set
     rescue StandardError
       nil
+    end
+
+    def read_set(pkmn)
+      detail = DraftGame.mon_detail(pkmn)
+      detail['pid'] ? detail.slice(*SET) : nil
+    end
+
+    # What the player can teach their Pokemon now (spec section 2's `learn`): the moves of the TMs and HMs they hold
+    # (`tms`), the move tutors they've unlocked (`tutors`), and `eggs` where the game's relearner teaches egg moves
+    # now, each by the game's names; {} when the game can't say.
+    def learnable
+      DraftGame.learnable
+    rescue StandardError
+      {}
     end
 
     # How a party Pokemon looks on a stream overlay (spec section 2): its nickname and its HP and status now
@@ -319,6 +348,7 @@ module DraftTracker
         "\"boxes\":[#{boxes.map(&mon).join(',')}]," \
         "\"pc\":[#{(mons[6] || []).map { |i, name, size| "{\"i\":#{i.to_i},\"name\":#{str.(name)},\"size\":#{size.to_i}}" }.join(',')}]," \
         "\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}" \
+        "#{(teach = mons[7]).is_a?(Hash) && !teach.empty? ? ",\"learn\":#{DraftWatch.json(teach)}" : ''}" \
         "#{(follow = followed(link)) ? ",\"address\":#{str.(follow)}" : ''}}"
     end
 

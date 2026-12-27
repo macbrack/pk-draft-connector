@@ -287,3 +287,17 @@ check("none before the Hall of Fame", DraftGame.champion? == false)
 $PokemonGlobal.hallOfFameLastNumber = 2
 check("and one after it", DraftGame.champion? == true)
 $PokemonGlobal = saved_global
+
+# What the player can teach (spec section 2's `learn`): the move of each TM and HM in the bag, by GameData's names.
+module GameData
+  class Item
+    MACHINES = { TM13: :IRONTAIL, HM03: :SURF }.freeze
+    def self.try_get(sym) Struct.new(:is_machine?, :move).new(MACHINES.key?(sym), MACHINES[sym]) end
+  end
+  class Move
+    def self.try_get(sym) { IRONTAIL: Struct.new(:name).new('Iron Tail') }[sym] end
+  end
+end
+$PokemonBag = Struct.new(:pockets).new([nil, [[:POTION, 3]], [[:TM13, 1], [:HM03, 1], [:TM13, 0]]])
+check("Tectonic: the TMs and HMs held, by the game's move names (its key where it has none)",
+      DraftGame.learnable == { 'tms' => %w[Iron\ Tail SURF] }, DraftGame.learnable.inspect)

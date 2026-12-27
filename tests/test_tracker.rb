@@ -354,3 +354,9 @@ Dir.mktmpdir do |dir|
     check("after an F12 reset the same playthrough still has it", T.link && T.link['code'] == 'f12')
   end
 end
+
+# Rejuvenation's relearner teaches egg moves once the player holds HM02 (Scripts/MoveRelearner.rb).
+$PokemonBag = Struct.new(:items) { def pbHasItem?(i) items.include?(i) end }.new([])
+check("Rejuvenation: no egg moves at the relearner before HM02", !DraftGame.learnable.key?('eggs'))
+$PokemonBag.items << :HM02
+check("and egg moves once the player holds it", DraftGame.learnable['eggs'] == true)

@@ -84,7 +84,7 @@ check("past the hold's badge count the player is told to wait for the tournament
 
 # The party, with who each Pokemon is and its set (Scripts/Pokemon.rb's fields).
 class FakeMon
-  attr_accessor :species, :form, :level, :dexnum, :item, :moves, :ability, :nature, :iv, :ev, :personalID, :ot, :trainerID
+  attr_accessor :species, :form, :level, :dexnum, :item, :moves, :ability, :nature, :iv, :ev, :personalID, :ot, :trainerID, :exp
   def initialize(dex, species, pid, item = nil)
     @dexnum, @species, @form, @level, @personalID, @item = dex, species, 0, 50, pid, item
     @moves, @ability, @nature, @iv, @ev = [], nil, :TIMID, [31] * 6, [0] * 6

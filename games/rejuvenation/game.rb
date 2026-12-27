@@ -17,6 +17,13 @@ module DraftGame
       backup.is_a?(Array) ? backup[3] : nil
     end
 
+    # Whether the relearner teaches egg moves now: once the player holds HM02 (Scripts/MoveRelearner.rb,
+    # pbGetRelearnableMoves).
+    def egg_moves?
+      bag = $PokemonBag
+      !!(bag.respond_to?(:pbHasItem?) && bag.pbHasItem?(:HM02))
+    end
+
     # Which of the game's badge pictures the card draws: the second set from story point 11 on.
     def badge_art
       $game_variables && $game_variables[:V13Story].to_i >= 11 ? 1 : 0
