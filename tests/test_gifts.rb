@@ -90,8 +90,10 @@ class FakeMon
     @moves, @ability, @nature, @iv, @ev = [], nil, :TIMID, [31] * 6, [0] * 6
   end
   def isEgg?; false; end
-  def name; @species.to_s; end
-  def totalhp; 1; end
+  attr_accessor :hp, :status
+  def name; @nickname || @species.to_s; end
+  def nickname=(n) @nickname = n end
+  def totalhp; 80; end
 end
 mon = FakeMon.new(25, :PIKACHU, 7, :LIFEORB)
 check("a party Pokemon carries who it is and its set", DraftTracker.set_of(mon).slice('pid', 'item', 'nature', 'iv') ==
@@ -100,6 +102,21 @@ json = DraftTracker.payload(LINK, [[[25, 'PIKACHU', 0, 50, 0, false, DraftTracke
 party = JSON.parse(json)['party']
 check("and the post sends it beside the usual fields", party[0]['d'] == 25 && party[0]['pid'] == 7 &&
       party[0]['item'] == 'Life Orb' && !party[0].key?('ability'), party.inspect)
+
+# A stream overlay shows each party Pokemon's nickname, HP and status, and they change the post's fingerprint.
+mon.nickname, mon.hp, mon.status = 'Sparky', 20, :PARALYSIS
+shown = DraftTracker.shown(mon)
+check("a party Pokemon's nickname, HP and status are sent for the overlay",
+      shown == { 'n' => 'Sparky', 'hp' => 20, 'mhp' => 80, 'st' => 'PARALYSIS' }, shown.inspect)
+mon.hp = 0
+check("a fainted one has no status", DraftTracker.shown(mon) == { 'n' => 'Sparky', 'hp' => 0, 'mhp' => 80 })
+plain = Object.new
+check("a Pokemon that can't say sends nothing extra, and the post stays valid JSON",
+      DraftTracker.shown(plain) == {} &&
+      JSON.parse(DraftTracker.payload(LINK, [[[25, 'PIKACHU', 0, 50, 0, false, {}]], [], [], nil, false, [0, 0, 0]], nil))['party'][0] ==
+        { 'd' => 25, 's' => 'PIKACHU', 'f' => 0, 'l' => 50 })
+json = DraftTracker.payload(LINK, [[[25, 'PIKACHU', 0, 50, 0, false, DraftTracker.shown(mon).merge(DraftTracker.set_of(mon))]], [], [], nil, false, [0, 0, 0]], nil)
+check("the post carries them beside the set", JSON.parse(json)['party'][0].values_at('n', 'hp', 'mhp', 'pid') == ['Sparky', 0, 80, 7])
 
 # An online battle (Scripts/Online/Battle_Online.rb): its own pbStartBattle plays it out and answers the decision.
 class PokeBattle_Battle
