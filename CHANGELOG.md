@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.33.0 - 2026-12-27
+- Reborn: a league can now limit Reborn Tools' settings (a mod kept off, the candy and EV amounts kept at most so much). The connector carries the draft's limits to the game, keeps them for offline play, and reports the settings in force so the league's admins see a game that doesn't keep to them.
+
 ## 1.32.0 - 2026-12-27
 - Reborn: in the "Choose your Egg" list (the choosemegg code), the Pokemon you drafted get the gold check and the list starts on your egg pick.
 - Reborn: where your draft turns it on (the bot's `/fairplay drafted_eggs:`), an egg the game would pick at random hatches the Pokemon you drafted from it.
