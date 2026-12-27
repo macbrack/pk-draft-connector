@@ -70,6 +70,7 @@ module DraftRoster
         @forms ||= {}
         @read_at = nil   # the new link's roster hasn't been read from the bot yet, whatever the last save's was
         DraftUpdate.load(id, link)
+        DraftEggs.load(link) if defined?(DraftEggs)
         @next_read = 0
       end
       return if id.nil? || busy? || now < @next_read
@@ -119,6 +120,7 @@ module DraftRoster
       DraftUpdate.read(id, body, link)   # the draft's required connector, beside the roster (core/update.rb)
       DraftInstall.read(body, link['code']) if defined?(DraftInstall)   # the newest, for the title menu
       DraftGifts.read(link, body)   # a tournament's prizes and the badge count it waits at (core/gifts.rb)
+      DraftEggs.read(link, body) if defined?(DraftEggs)   # the trainer's egg picks, in a game with such eggs (core/eggs.rb)
       @next_read = now + READ_EVERY
       true
     end

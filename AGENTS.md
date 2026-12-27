@@ -44,6 +44,12 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   against another player's game are `DraftWatch.linked`, wrapped around what plays them out in each game's
   `watch.rb` (Reborn's `PokeBattle_OnlineBattle#pbStartBattle`; Tectonic's Cable Club through the base one); the
   party goes out with each Pokemon's set (`DraftTracker.set_of`) for a tournament's team lock-in.
+- `core/eggs.rb`, `DraftEggs`: the trainer's egg picks (poke-drafter's egg_pick rule `each`), a line beside the roster
+  signed with the link's code (`draft-eggs v1 <hatch|mark> ...`): marks the drafted choices where the player chooses
+  an egg, starts on the egg pick, and with `hatch` gives it where the game would roll; kept on disk with its roster
+  (`draft_eggs.txt`), as the bot signed it. Each game's `eggs.rb` says what
+  its eggs offer and where it chooses (Reborn: AllGen's `PBStuff::MEGG_POOLS`, `mEggPicker`, and the egg's event's
+  variable set as the event starts, `Interpreter#setup`).
 - `core/kills.rb`, `DraftKills`: knockouts in trainer battles, kept on each of the player's Pokemon (`@draft_kills`) and
   sent as its `k`: who gets the blow (the move's user, a status's inflicter, the last hitter for a lingering effect,
   nobody for hazards, weather or a foe's own move), told apart by the animation the engine plays before damage
