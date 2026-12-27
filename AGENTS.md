@@ -50,6 +50,12 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   (`draft_eggs.txt`), as the bot signed it. Each game's `eggs.rb` says what
   its eggs offer and where it chooses (Reborn: AllGen's `PBStuff::MEGG_POOLS`, `mEggPicker`, and the egg's event's
   variable set as the event starts, `Interpreter#setup`).
+- `core/limits.rb`, `DraftLimits`: a league's limits on a mod pack's settings (poke-drafter's `/fairplay tools:`; Reborn
+  Tools first), a line per pack beside the roster signed with the link's code (`draft-limits v1 <pack> <setting>=<off|most>,...`),
+  kept on disk with its roster (`draft_limits.txt`). The pack asks `DraftLimits.for(pack)` and keeps its own settings
+  within them while the linked save is played; the connector only carries them and reports the pack's settings in
+  force with each post (`watch.tools`, from each game's `DraftGame.pack_settings`), so the bot flags a game that
+  doesn't keep to them.
 - `core/kills.rb`, `DraftKills`: knockouts in trainer battles, kept on each of the player's Pokemon (`@draft_kills`) and
   sent as its `k`: who gets the blow (the move's user, a status's inflicter, the last hitter for a lingering effect,
   nobody for hazards, weather or a foe's own move), told apart by the animation the engine plays before damage

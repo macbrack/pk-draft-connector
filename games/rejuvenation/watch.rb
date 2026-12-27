@@ -29,6 +29,11 @@ module DraftGame
       end
     end
 
+    # Mod packs whose settings a draft can limit (core/limits.rb): none known for Rejuvenation.
+    def pack_settings
+      {}
+    end
+
     # Rejuvenation's online trades go through pbStartTrade too (Trading.rb), the other player's name as `onlineName`,
     # the argument after trainerName.
     def online_partner(rest)

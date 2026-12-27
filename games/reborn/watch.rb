@@ -46,6 +46,18 @@ module DraftGame
       end
     end
 
+    # Mod packs whose settings a draft can limit (core/limits.rb): Reborn Tools (macbrack/pk-reborn-tools), when the
+    # game runs it, with each of its settings as its mods act on it (RebornSettings.value: within the draft's limits
+    # in a pack that keeps to them, `follows`; the player's own choice in an older one): true or false for
+    # a switch, the amount or false (off) for an amount.
+    def pack_settings
+      return {} unless defined?(RebornSettings) && RebornSettings.respond_to?(:list) && RebornSettings.respond_to?(:value)
+      set = RebornSettings.list.to_h { |s| [s.tag.to_s, RebornSettings.value(s.tag)] }
+                          .select { |_, v| v == true || v == false || v.is_a?(Integer) }
+      version = defined?(RebornTools::VERSION) ? RebornTools::VERSION.to_s : nil
+      { 'reborn-tools' => { 'version' => version, 'follows' => RebornSettings.respond_to?(:limit), 'set' => set }.compact }
+    end
+
     # Each code's switch with every name it has, worked out once (the table doesn't change while the game runs).
     def code_groups
       @code_groups ||= begin
