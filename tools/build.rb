@@ -37,7 +37,7 @@ GAMES = {
     sources: %w[core/hook.rb games/rebornverse/game.rb games/reborn/game.rb core/http.rb core/tracker.rb core/deaths.rb core/roster.rb core/update.rb core/gifts.rb
                 core/install.rb core/watch.rb games/reborn/battle.rb core/marks.rb games/rebornverse/marks.rb
                 games/reborn/marks.rb games/rebornverse/watch.rb games/reborn/watch.rb core/kills.rb games/rebornverse/kills.rb
-                games/rebornverse/install.rb],
+                games/rebornverse/install.rb core/eggs.rb games/reborn/eggs.rb],
     # Reborn loads patch/Mods/*.rb in name order once its own scripts are in (ClientData.rb, startup); zzzz_ sorts
     # after the AllGen mod's own files. A customised AllGen can add files that sort later (zzzzz_...): a later alias
     # wraps the connector's hook (core/hook.rb), as long as nothing later replaces the same methods outright.
