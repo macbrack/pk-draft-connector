@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.30.0 - 2026-12-27
+- Your party's nicknames, HP and status now go to the draft bot with each sync, so the bot's stream overlay can show your team as it stands.
+
 ## 1.29.0 - 2026-12-26
 - Fair play's field move check now goes by the HM (or Reborn's TMX) and the badge a move needs, whoever knows the move: using Cut, Surf, Fly and the rest without the HM or the badge is reported with what's missing, and using them with both is never reported, debug mode or not. Fly, Surf and the rest used from the party screen count too.
 
