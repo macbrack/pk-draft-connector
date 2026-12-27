@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.32.0 - 2026-12-27
+- Reborn: in the "Choose your Egg" list (the choosemegg code), the Pokemon you drafted get the gold check and the list starts on your egg pick.
+- Reborn: where your draft turns it on (the bot's `/fairplay drafted_eggs:`), an egg the game would pick at random hatches the Pokemon you drafted from it.
+
 ## 1.31.0 - 2026-12-27
 - Sends each PC box's name and size and where each boxed Pokemon sits, so the draft bot's Box stream widget shows your boxes as they are in the game.
 
