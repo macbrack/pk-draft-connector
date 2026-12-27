@@ -236,15 +236,29 @@ module DraftTracker
       nil
     end
 
-    # [party, boxes, badges, sprite file, champion, deaths]: each Pokemon as [dex number, species, form, level,
-    # knockouts (core/kills.rb), shiny], eggs left out, the party's with who each is and its set too (`set_of`); the indexes of the badges earned; the player's trainer sprite (it changes with the outfit); whether
-    # they have beaten the Champion; their death tally ([party wipes, trainer battle resets, wild resets], core/deaths.rb).
+    # [party, boxes, badges, sprite file, champion, deaths, pc]: each Pokemon as [dex number, species, form, level,
+    # knockouts (core/kills.rb), shiny], eggs left out, the party's with who each is and its set too (`set_of`), a boxed
+    # one's with its box and slot; the indexes of the badges earned; the player's trainer sprite (it changes with the
+    # outfit); whether they have beaten the Champion; their death tally ([party wipes, trainer battle resets, wild
+    # resets], core/deaths.rb); the boxes as [index, name, size] (spec section 2's `pc`, for the box on a stream).
     def collect
       return nil unless DraftGame.ready?
       entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) << DraftKills.of(p) << DraftGame.shiny?(p) } }
       party = DraftGame.party.reject { |p| DraftGame.egg?(p) }
-      [entries.(party).zip(party).map { |e, p| e << shown(p).merge(set_of(p) || {}) }, entries.(DraftGame.boxed), DraftGame.badges,
-       DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts]
+      pc = DraftGame.storage
+      boxed = pc.flat_map { |i, _, _, mons| mons.map { |slot, p| entries.([p])[0] << { 'b' => i, 'p' => slot } } }
+      [entries.(party).zip(party).map { |e, p| e << shown(p).merge(set_of(p) || {}) }, boxed, DraftGame.badges,
+       DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts, pc.map { |i, name, size, _| [i, name, size] }]
+    end
+
+    # A game's PC boxes, given as [box, index] pairs, as `DraftGame.storage` gives them: [index, name, size,
+    # [[slot, Pokemon]...]], empty slots and eggs left out. A box without a name is called "Box <n>", as the games do.
+    def box_list(boxes)
+      boxes.map do |box, i|
+        mons = box.pokemon.each_with_index.reject { |p, _| p.nil? || DraftGame.egg?(p) }.map { |p, slot| [slot, p] }
+        name = box.respond_to?(:name) ? box.name.to_s : ''
+        [i, name.empty? ? "Box #{i + 1}" : name, box.pokemon.length, mons]
+      end
     end
 
     PARTY_SET = %w[pid item moves ability nature iv ev].freeze
@@ -302,7 +316,9 @@ module DraftTracker
       end
       "{\"v\":1,\"code\":#{str.(link['code'])},\"name\":#{str.(DraftGame.trainer_name)}," \
         "\"badges\":#{DraftGame.badge_count.to_i},\"party\":[#{party.map(&mon).join(',')}]," \
-        "\"boxes\":[#{boxes.map(&mon).join(',')}],\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}" \
+        "\"boxes\":[#{boxes.map(&mon).join(',')}]," \
+        "\"pc\":[#{(mons[6] || []).map { |i, name, size| "{\"i\":#{i.to_i},\"name\":#{str.(name)},\"size\":#{size.to_i}}" }.join(',')}]," \
+        "\"card\":{#{card.join(',')}},\"watch\":#{DraftWatch.json(watch)}" \
         "#{(follow = followed(link)) ? ",\"address\":#{str.(follow)}" : ''}}"
     end
 

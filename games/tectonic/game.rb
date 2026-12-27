@@ -37,10 +37,15 @@ module DraftGame
       $Trainer.party.compact
     end
 
-    # Every box but the donation boxes, where the player puts Pokemon they give away.
+    # Every box but the donation boxes, where the player puts Pokemon they give away, as [index, name, size,
+    # [[slot, Pokemon]...]] (spec section 2's `pc`); a box keeps its index in the game's PC.
+    def storage
+      DraftTracker.box_list($PokemonStorage.boxes.each_with_index
+                                         .reject { |box, _| box.respond_to?(:isDonationBox?) && box.isDonationBox? })
+    end
+
     def boxed
-      $PokemonStorage.boxes.reject { |box| box.respond_to?(:isDonationBox?) && box.isDonationBox? }
-                      .flat_map { |box| box.pokemon.compact }
+      storage.flat_map { |box| box[3].map(&:last) }
     end
 
     def egg?(pkmn)

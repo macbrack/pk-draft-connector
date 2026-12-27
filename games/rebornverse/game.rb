@@ -21,8 +21,13 @@ module DraftGame
       $Trainer.party.compact
     end
 
+    # The PC boxes as [index, name, size, [[slot, Pokemon]...]] (spec section 2's `pc`), for the box on a stream.
+    def storage
+      DraftTracker.box_list($PokemonStorage.boxes.each_with_index)
+    end
+
     def boxed
-      $PokemonStorage.boxes.flat_map { |box| box.pokemon.compact }
+      storage.flat_map { |box| box[3].map(&:last) }
     end
 
     def egg?(pkmn)
