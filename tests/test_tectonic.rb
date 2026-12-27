@@ -53,8 +53,10 @@ check("a species the game doesn't have is sent as number 0 with its key (the bot
       DraftTracker.payload({ 'code' => 'c' }, [[DraftGame.entry(Pokemon.new(:NEWMON))], [], [], nil], {})
                   .include?('"party":[{"d":0,"s":"NEWMON","f":0,"l":12}]'))
 check("the boxes leave out the donation boxes", DraftGame.boxed == [boxed])
+check("a box keeps its place in the PC and its slot; the donation box is left out",
+      DraftGame.storage == [[0, 'Box 1', 2, [[0, boxed]]]])
 check("the payload carries them as the bot's spec says, the party with each one's name and HP", DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {})
-      .include?('"party":[{"d":21,"s":"RATTATA","f":0,"l":12,"n":"Rattata","hp":10},{"d":23,"s":"ARATTATA","f":0,"l":12,"n":"Arattata","hp":10},{"d":30,"s":"PIKACHU","f":0,"l":12,"n":"Pikachu","hp":10}],"boxes":[{"d":31,"s":"RAICHU","f":1,"l":12}]'))
+      .include?('"party":[{"d":21,"s":"RATTATA","f":0,"l":12,"n":"Rattata","hp":10},{"d":23,"s":"ARATTATA","f":0,"l":12,"n":"Arattata","hp":10},{"d":30,"s":"PIKACHU","f":0,"l":12,"n":"Pikachu","hp":10}],"boxes":[{"d":31,"s":"RAICHU","f":1,"l":12,"b":0,"p":0}],"pc":[{"i":0,"name":"Box 1","size":2}]'))
 def pika.shiny?; true; end
 check("a shiny is sent as one, the rest as before", DraftGame.shiny?(pika) == true && DraftGame.shiny?(rat).nil? &&
       DraftTracker.payload({ 'code' => 'c' }, DraftTracker.collect, {})

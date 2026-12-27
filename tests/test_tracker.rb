@@ -68,7 +68,9 @@ Dir.mktmpdir do |dir|
     check("gzipped JSON with the link code and trainer", name == "pc.json.gz" && data["v"] == 1 &&
            data["code"] == "c0de" && data["name"] == "Aby \"Ace\"" && data["badges"] == 3)
     check("party and boxes, eggs left out", data["party"] == [{ "d" => 1, "s" => "BULBASAUR", "f" => 0, "l" => 12 }] &&
-           data["boxes"] == [{ "d" => 19, "s" => "RATTATA", "f" => 1, "l" => 4 }], data.inspect)
+           data["boxes"] == [{ "d" => 19, "s" => "RATTATA", "f" => 1, "l" => 4, "b" => 0, "p" => 1 }], data.inspect)
+    check("each box by its place in the PC, its name (the game's, else Box n) and size, for a stream's box widget",
+          data["pc"] == [{ "i" => 0, "name" => "Box 1", "size" => 2 }, { "i" => 1, "name" => "Box 2", "size" => 1 }], data.inspect)
     check("a readable note", note == "Aby: 1 in the party, 1 in the boxes")
 
     look.(1030); look.(1033)
