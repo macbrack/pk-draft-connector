@@ -36,6 +36,11 @@ module DraftGame
       {}
     end
 
+    # Mod packs whose settings a draft can limit (core/limits.rb): none known for Tectonic.
+    def pack_settings
+      {}
+    end
+
     # Every Pokemon the player holds: the party, every box (donation boxes too) and the day care, eggs included.
     def held
       return [] unless ready?

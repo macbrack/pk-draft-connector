@@ -482,12 +482,14 @@ module DraftWatch
 
     # ---- the post ----
 
-    # What changes the post's fingerprint: something new happened, the settings changed, the player saved, or a
-    # post took its PER_POST events and left more waiting (they follow in the next post, not at the next change).
+    # What changes the post's fingerprint: something new happened, the settings changed (a mod pack's too), the player
+    # saved, or a post took its PER_POST events and left more waiting (they follow in the next post, not at the next
+    # change).
     def fingerprint
       led = ledger
       return nil unless led
-      [led['serial'], led['settings'], led['last_save'], !@files.nil?, [led['events'].length - PER_POST, 0].max, @off]
+      [led['serial'], led['settings'], DraftLimits.report, led['last_save'], !@files.nil?,
+       [led['events'].length - PER_POST, 0].max, @off]
     end
 
     # The "watch" object of a post, how many events it carries, whether it carries the files, and the save's record
@@ -498,7 +500,8 @@ module DraftWatch
       now = led['settings'] || settings
       out = { 'session' => session, 'debug' => DraftGame.debug?, 'setup' => DraftGame.setup_run?,
               'version' => DraftGame.connector_version, 'difficulty' => now['difficulty'], 'codes' => now['codes'],
-              'packs' => DraftGame.code_packs, 'dropped' => led['dropped'].to_i, 'events' => events }
+              'packs' => DraftGame.code_packs, 'dropped' => led['dropped'].to_i, 'events' => events,
+              'tools' => DraftLimits.report }
       at, play, count = led['last_save']
       out['saved'] = { 'at' => at.to_i, 'play' => play.to_i, 'count' => count.to_i } if at
       out['files'] = @files if @files && !@files_sent
