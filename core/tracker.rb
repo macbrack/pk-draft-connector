@@ -237,27 +237,25 @@ module DraftTracker
     end
 
     # [party, boxes, badges, sprite file, champion, deaths, pc, learn]: each Pokemon as [dex number, species, form,
-    # level, knockouts (core/kills.rb), shiny], eggs left out, each with who it is and its set too (`set_of`), the
-    # party's with how it looks on a stream (`shown`), a boxed one's with its box and slot; the indexes of the badges
-    # earned; the player's trainer sprite (it changes with the outfit); whether they have beaten the Champion; their
-    # death tally ([party wipes, trainer battle resets, wild resets], core/deaths.rb); the boxes as [index, name, size]
-    # (spec section 2's `pc`, for the box on a stream); what the player can teach now (`learnable`, spec section 2's
-    # `learn`). Sets are read once per Pokemon and kept while it stays the same (`set_of`), since a full PC holds
-    # hundreds and this runs every few seconds.
+    # level, knockouts (core/kills.rb), shiny], eggs left out; the party's with how each looks on a stream (`shown`)
+    # and who it is and its set (`set_of`), a boxed one's with its box and slot, then the Pokemon itself and its held
+    # item, whose set the post reads (`payload`, `boxed_set`); the indexes of the badges earned; the player's trainer
+    # sprite (it changes with the outfit); whether they have beaten the Champion; their death tally ([party wipes,
+    # trainer battle resets, wild resets], core/deaths.rb); the boxes as [index, name, size] (spec section 2's `pc`,
+    # for the box on a stream); what the player can teach now (`learnable`, spec section 2's `learn`). This runs every
+    # few seconds over a PC that can hold hundreds, so a boxed Pokemon is only read in detail when a post goes: in a
+    # box only its held item can change (the PC gives and takes items), and that's in the fingerprint.
     def collect
       return nil unless DraftGame.ready?
-      @sets_before, @sets = @sets, {}.compare_by_identity
       entries = ->(mons) { mons.reject { |p| DraftGame.egg?(p) }.map { |p| DraftGame.entry(p) << DraftKills.of(p) << DraftGame.shiny?(p) } }
       party = DraftGame.party.reject { |p| DraftGame.egg?(p) }
       pc = DraftGame.storage
       boxed = pc.flat_map do |i, _, _, mons|
-        mons.map { |slot, p| entries.([p])[0] << { 'b' => i, 'p' => slot }.merge(set_of(p) || {}) }
+        mons.map { |slot, p| entries.([p])[0] << { 'b' => i, 'p' => slot } << p << (p.item if p.respond_to?(:item)) }
       end
       [entries.(party).zip(party).map { |e, p| e << shown(p).merge(set_of(p) || {}) }, boxed, DraftGame.badges,
        DraftGame.sprite_file, DraftGame.champion?, DraftDeaths.counts, pc.map { |i, name, size, _| [i, name, size] },
        learnable]
-    ensure
-      @sets_before = nil
     end
 
     # A game's PC boxes, given as [box, index] pairs, as `DraftGame.storage` gives them: [index, name, size,
@@ -274,22 +272,31 @@ module DraftTracker
 
     # Who a Pokemon is and its set (spec section 2: its personal ID, held item, moves, ability, nature, IVs and EVs):
     # a tournament's team lock-in compares the party's, and the bot weighs what every Pokemon knows. nil when the game
-    # can't say who it is. Kept per Pokemon while what play changes about it (DraftGame.mon_digest), its ability and
-    # its nature stay the same, so a PC that hasn't changed is never read in detail again.
+    # can't say who it is.
     def set_of(pkmn)
-      key = [DraftGame.mon_digest(pkmn), (pkmn.ability if pkmn.respond_to?(:ability)),
-             (pkmn.nature if pkmn.respond_to?(:nature))]
-      known = (@sets_before && @sets_before[pkmn]) || (@sets && @sets[pkmn])
-      set = known && known[0] == key ? known[1] : read_set(pkmn)
-      (@sets ||= {}.compare_by_identity)[pkmn] = [key, set]
-      set
+      detail = DraftGame.mon_detail(pkmn)
+      detail['pid'] ? detail.slice(*SET) : nil
     rescue StandardError
       nil
     end
 
-    def read_set(pkmn)
-      detail = DraftGame.mon_detail(pkmn)
-      detail['pid'] ? detail.slice(*SET) : nil
+    # A boxed Pokemon's set (`set_of`) as the post's JSON writes it (`,"pid":...`; '' when the game can't say who
+    # it is), read and written again only when what play changes about it (DraftGame.mon_digest, copied: the game
+    # changes its IVs and EVs in place), its ability or its nature changed since the last post: writing hundreds of
+    # sets is most of a post's cost. The sets of Pokemon no longer in the PC are dropped. `posting` starts a round.
+    def boxed_set(pkmn)
+      key = [DraftGame.mon_digest(pkmn).map { |v| v.is_a?(Array) || v.is_a?(Hash) ? v.dup : v },
+             (pkmn.ability if pkmn.respond_to?(:ability)), (pkmn.nature if pkmn.respond_to?(:nature))]
+      known = @sets_before && @sets_before[pkmn]
+      json = known && known[0] == key ? known[1] : (set = set_of(pkmn)&.compact) && !set.empty? ? ",#{DraftWatch.json(set)[1..-2]}" : ''
+      (@sets ||= {}.compare_by_identity)[pkmn] = [key, json]
+      json
+    rescue StandardError
+      ''
+    end
+
+    def posting
+      @sets_before, @sets = @sets || {}.compare_by_identity, {}.compare_by_identity
     end
 
     # What the player can teach their Pokemon now (spec section 2's `learn`): the moves of the TMs and HMs they hold
@@ -335,10 +342,12 @@ module DraftTracker
     def payload(link, mons, watch)
       party, boxes = mons
       str = DraftHTTP.method(:json_str)
+      posting
       mon = ->(m) do
         "{\"d\":#{m[0].to_i},\"s\":#{str.(m[1])},\"f\":#{m[2].to_i},\"l\":#{m[3].to_i}" \
           "#{m[4].to_i > 0 ? ",\"k\":#{m[4].to_i}" : ''}#{m[5] == true ? ',"shiny":true' : ''}" \
-          "#{m[6].is_a?(Hash) && !m[6].compact.empty? ? ",#{DraftWatch.json(m[6].compact)[1..-2]}" : ''}}"
+          "#{m[6].is_a?(Hash) && !m[6].compact.empty? ? ",#{DraftWatch.json(m[6].compact)[1..-2]}" : ''}" \
+          "#{m[7] ? boxed_set(m[7]) : ''}}"
       end
       card = card(mons).map do |k, v|
         "#{str.(k)}:#{v.is_a?(Array) ? "[#{v.join(',')}]" : v.is_a?(String) ? str.(v) : v == true ? 'true' : v.to_i}"

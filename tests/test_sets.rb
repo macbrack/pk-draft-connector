@@ -35,37 +35,44 @@ reads = 0
 DraftGame.singleton_class.alias_method(:counted_detail, :mon_detail)
 DraftGame.define_singleton_method(:mon_detail) { |p| reads += 1; counted_detail(p) }
 
+post = ->(m = T.collect) { JSON.parse(T.payload({ 'code' => 'c0de' }, m, nil)) }
 mons = T.collect
-boxed = mons[1][0]
-check("a boxed Pokemon carries who it is and its set, beside its box and slot",
-      boxed[6].slice('b', 'p', 'pid', 'moves', 'ability', 'nature') ==
+check("a look reads no boxed Pokemon in detail: a full PC is hundreds, every few seconds", reads == 0, reads.to_s)
+sent = post.(mons)
+check("the post sends a boxed Pokemon's set beside its box and slot",
+      sent['boxes'][0].slice('b', 'p', 'pid', 'moves', 'ability', 'nature') ==
         { 'b' => 0, 'p' => 1, 'pid' => 7, 'moves' => ['Thunderbolt', 'Quick Attack'], 'ability' => 'Static',
-          'nature' => 'TIMID' }, boxed.inspect)
-post = JSON.parse(T.payload({ 'code' => 'c0de' }, mons, nil))
-check("and the post sends it", post['boxes'][0].values_at('b', 'pid', 'moves') == [0, 7, ['Thunderbolt', 'Quick Attack']],
-      post['boxes'].inspect)
+          'nature' => 'TIMID' }, sent['boxes'].inspect)
 check("what the player can teach: their TMs and HMs and the tutors unlocked, by name (a tutor kept by number left out)",
-      post['learn'] == { 'tms' => ['Iron Tail', 'Surf'], 'tutors' => ['Drain Punch'] }, post['learn'].inspect)
+      sent['learn'] == { 'tms' => ['Iron Tail', 'Surf'], 'tutors' => ['Drain Punch'] }, sent['learn'].inspect)
 
-3.times { T.collect }
+3.times { post.() }
 check("a Pokemon that stays the same is read in detail once", reads == 1, reads.to_s)
 pika.moves = %i[THUNDERBOLT SURF]
-check("a new move reads it again", T.collect[1][0][6]['moves'] == %w[Thunderbolt Surf] && reads == 2, reads.to_s)
+check("a new move reads it again", post.()['boxes'][0]['moves'] == %w[Thunderbolt Surf] && reads == 2, reads.to_s)
 pika.ability = :LIGHTNINGROD
-check("so does a new ability, which play's digest leaves out", T.collect[1][0][6]['ability'] == 'Lightningrod' && reads == 3)
+check("so does a new ability, which play's digest leaves out", post.()['boxes'][0]['ability'] == 'Lightningrod' && reads == 3)
+pika.ev[1] += 4
+check("and EVs changed in place, as the game changes them", post.()['boxes'][0]['ev'][1] == 4 && reads == 4)
 fps = [T.collect.hash, T.collect.hash]
 check("an unchanged PC keeps the post's fingerprint", fps.uniq.length == 1)
 pika.item = :LIFEORB
 check("a held item given in the box changes it, so the bot hears of it", T.collect.hash != fps[0])
+
+party = SetMon.new(26, :RAICHU, 9, %i[THUNDERBOLT])
+$Trainer.party << party
+before = T.collect.hash
+party.ev[0] += 4
+check("a party Pokemon's set is read on every look, so a vitamin reaches a tournament's lock-in",
+      T.collect[0][0][6]['ev'][0] == 4 && T.collect.hash != before)
 
 $game_switches[3085] = true
 check("Reborn's eggmoves code (switch 3085) says the relearner teaches egg moves", T.collect[7]['eggs'] == true)
 
 gone = pika
 $PokemonStorage.boxes[0].pokemon[1] = nil
-T.collect
+post.()
 check("a Pokemon no longer held isn't kept", !T.instance_variable_get(:@sets).key?(gone))
 
 DraftGame.define_singleton_method(:learnable) { raise 'boom' }
-check("a game that can't say what it teaches sends no `learn`, and the post stays valid",
-      !JSON.parse(T.payload({ 'code' => 'c0de' }, T.collect, nil)).key?('learn'))
+check("a game that can't say what it teaches sends no `learn`, and the post stays valid", !post.().key?('learn'))
