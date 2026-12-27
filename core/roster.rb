@@ -70,6 +70,7 @@ module DraftRoster
         @forms ||= {}
         @read_at = nil   # the new link's roster hasn't been read from the bot yet, whatever the last save's was
         DraftUpdate.load(id, link)
+        DraftEggs.load(link) if defined?(DraftEggs)
         @next_read = 0
       end
       return if id.nil? || busy? || now < @next_read

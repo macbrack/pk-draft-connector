@@ -98,6 +98,13 @@ check("and never outside the egg list", $drawn.empty?)
 $PokemonGlobal = Struct.new(:draft_checks_hidden, :draft_marks_style).new(true, nil)
 mEggPicker(:jasper)
 check("Hide shows no checks, but still starts on the egg pick", $shown.last == [names.map(&:rstrip), 2])
+$PokemonGlobal.draft_checks_hidden = false
+$PokemonGlobal.draft_marks_style = :crosses
+mEggPicker(:jasper)
+check("nor does Red X, the player's choice of no gold checks", $shown.last == [names.map(&:rstrip), 2])
+$PokemonGlobal.draft_marks_style = :checks
+mEggPicker(:jasper)
+check("Checks shows them", $shown.last[0] == names)
 $PokemonGlobal = nil
 
 # The guarantee: the egg's event starts with the egg pick in the variable it reads
@@ -126,3 +133,19 @@ DraftRoster.roster_id = DraftRoster.key(LINK)
 E.read(LINK, roster_text([37]))
 Interpreter.new.setup(event, 14)
 check("a roster without the line gives nothing", $game_variables[228] == 17 && E.picks.empty?)
+
+# Kept on disk with its roster: a game started again offline still gives the egg pick
+E.read(LINK, [roster_text([37]), signed('draft-eggs v1 hatch 37:1')].join("\n"))
+E.instance_variable_set(:@picks, [])
+E.instance_variable_set(:@hatch, false)
+E.load(LINK)
+$game_variables[228] = 17
+Interpreter.new.setup(event, 14)
+check("a game started again with no network still has the egg pick from disk", $game_variables[228] == 8)
+check("only for its own link", (E.load(LINK.merge('code' => 'new code', 'url' => 'https://bot.example/x')); E.picks.empty?))
+File.write(E::CACHE_FILE, File.read(E::CACHE_FILE).sub('hatch 37:1', 'hatch 86:0'))
+E.load(LINK)
+check("a line edited on disk is no line", E.picks.empty? && !E.hatch?)
+E.read(LINK, roster_text([37]))
+E.load(LINK)
+check("a roster without the line drops the kept one", E.picks.empty?)

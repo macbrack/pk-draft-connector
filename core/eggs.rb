@@ -10,11 +10,15 @@
 # eggs.rb says what its eggs offer and where it chooses. No line (an older bot, a draft without such eggs, no egg pick
 # yet): the drafted choices are still marked, by the roster.
 #
-# Read with every roster, like the tournament lines (core/gifts.rb), and kept for its link only. The contract:
-# poke-drafter docs/game-sync-spec.md, section 7 ("Eggs drafted their own way").
+# Read with every roster and kept for its link only. The line is kept on disk too, as the bot signed it, beside the
+# roster it came with (`draft_eggs.txt`, under the roster's key), since an egg is given once: one met before the first
+# read of a launch, or while the bot is out of reach, still gets the egg pick. The contract: poke-drafter
+# docs/game-sync-spec.md, section 7 ("Eggs drafted their own way").
 module DraftEggs
   LINE = /(?:^|"description"\s*:\s*")draft-eggs v1 (hatch|mark) ((?:\d{1,5}:\d{1,4},){0,31}\d{1,5}:\d{1,4}) ([0-9a-f]{64})(?:"|\r?$)/
   MARK_GAP = 4               # pixels between a choice's name and its check
+  CACHE_FILE = 'draft_eggs.txt'
+  CACHE_KEEP = 8             # lines kept on disk (one per link in use, as the roster's)
 
   @picks = []                # [[species, form]...] the newest roster's egg picks, for `@key`'s link
   @hatch = false             # whether the draft gives them where the game would pick at random
@@ -25,14 +29,56 @@ module DraftEggs
     attr_reader :picker
 
     # A roster the bot sent for `link` (background thread, DraftRoster.take): its egg line, if its signature checks
-    # out.
+    # out, kept on disk with its roster's key.
     def read(link, body)
-      line = body.to_s.scan(LINE).find { |mode, pairs, sig| DraftTracker.signed_line?(link, "draft-eggs v1 #{mode} #{pairs}", sig) }
-      @picks = line ? line[1].split(',').map { |pair| pair.split(':').map(&:to_i) } : []
-      @hatch = !line.nil? && line[0] == 'hatch'
-      @key = DraftRoster.key(link)
+      found = body.to_s.scan(LINE).find { |mode, pairs, sig| signed?(link, mode, pairs, sig) }
+      line = found && "draft-eggs v1 #{found.join(' ')}"
+      take(link, line)
+      save_cache(DraftRoster.key(link), line)
     rescue StandardError
       nil
+    end
+
+    # The link changed (core/roster.rb): the line last read for its roster, or none.
+    def load(link)
+      id = DraftRoster.key(link)
+      take(link, id && cached[id])
+    rescue StandardError
+      nil
+    end
+
+    def take(link, line)
+      found = line.to_s.match(LINE)
+      found = nil unless found && signed?(link, found[1], found[2], found[3])
+      @picks = found ? found[2].split(',').map { |pair| pair.split(':').map(&:to_i) } : []
+      @hatch = !found.nil? && found[1] == 'hatch'
+      @key = DraftRoster.key(link)
+    end
+
+    def signed?(link, mode, pairs, sig)
+      DraftTracker.signed_line?(link, "draft-eggs v1 #{mode} #{pairs}", sig)
+    end
+
+    # {roster key => line} from the cache: the lines are the bot's own, so each is checked again as it's taken.
+    def cached
+      return {} unless File.exist?(CACHE_FILE)
+      File.read(CACHE_FILE, encoding: 'utf-8').scrub('').split("\n").map { |l| l.split(' ', 2) }
+          .select { |id, line| id.to_s.match?(/\A\w+\z/) && line }.to_h
+    rescue StandardError
+      {}   # unreadable: read again from the bot
+    end
+
+    def save_cache(id, line)
+      return if id.nil?
+      kept = cached
+      return if kept[id] == line
+      kept.delete(id)
+      lines = kept.to_a.last(CACHE_KEEP - 1)
+      lines << [id, line] if line
+      File.write("#{CACHE_FILE}.tmp", lines.map { |k, l| "#{k} #{l}\n" }.join)
+      File.rename("#{CACHE_FILE}.tmp", CACHE_FILE)
+    rescue StandardError
+      nil   # a read-only folder: the line still holds for this session
     end
 
     # The egg picks of the link in use, while the draft is in force; none otherwise.
@@ -56,9 +102,10 @@ module DraftEggs
       nil
     end
 
-    # Which of an egg's choices get the gold check: those the roster lets battle, unless the player hides marks.
+    # Which of an egg's choices get the gold check: those the roster lets battle, where the player's Draft Checks
+    # choice shows checks (Checks or Both; Red X and Hide show none here, where every other choice would be crossed).
     def marked(choices)
-      return [] if !DraftRoster.in_force? || DraftMarks.style == :hidden
+      return [] if !DraftRoster.in_force? || DraftMarks.mark(true) != DraftMarks::BADGE
       choices.each_index.select { |i| choices[i][0] && DraftRoster.drafted?(*choices[i]) }
     end
 
@@ -96,7 +143,8 @@ module DraftEggs
     # The list's window drew its row `index` (`rect`, in its contents): the check at the row's right end, if marked.
     def draw_mark(window, index, rect)
       picker = @picker
-      return if picker.nil? || !picker[:marks].include?(index) || !window.commands.equal?(picker[:shown])
+      return if picker.nil? || !picker[:marks].include?(index) || !window.respond_to?(:commands) ||
+                !window.commands.equal?(picker[:shown])
       y = rect.y + (rect.height - 14) / 2
       pbDrawImagePositions(window.contents, [[DraftMarks::BADGE, rect.x + rect.width - 14 - MARK_GAP, y, 0, 0, -1, -1]])
     end
