@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.31.0 - 2026-12-27
+- Sends each PC box's name and size and where each boxed Pokemon sits, so the draft bot's Box stream widget shows your boxes as they are in the game.
+
 ## 1.30.0 - 2026-12-27
 - Your party's nicknames, HP and status now go to the draft bot with each sync, so the bot's stream overlay can show your team as it stands.
 
