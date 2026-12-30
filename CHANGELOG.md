@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.34.2 - 2026-12-30
+- Fair play now sees whether Reborn Tools' Candy Sell Value is Scaled or Zero (Reborn Tools 1.32 or newer), so a draft that requires one can check it.
+
 ## 1.34.1 - 2026-12-30
 - Reborn: a tournament battle played through Online Play reaches the draft bot as soon as it ends, not only once you leave Online Play, so closing the game from the Online Play screen afterwards no longer loses it.
 
