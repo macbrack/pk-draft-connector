@@ -42,7 +42,8 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   the save (`@draft_gifts`) and told to the bot as a `gift` event only once a save keeps it (`saved`); the badge count a
   tournament waits at, only ever told. Each game's `DraftGame` has `item_for`, `item_name` and `give_item`. Link battles
   against another player's game are `DraftWatch.linked`, wrapped around what plays them out in each game's
-  `watch.rb` (Reborn's `PokeBattle_OnlineBattle#pbStartBattle`; Tectonic's Cable Club through the base one); the
+  `watch.rb` (Reborn's `PokeBattle_OnlineBattle#pbStartBattle`, posted as online play's screen, `Connect`, hands the
+  party back, since that screen never returns to the map between battles; Tectonic's Cable Club through the base one); the
   party goes out with each Pokemon's set (`DraftTracker.set_of`) for a tournament's team lock-in.
 - `core/eggs.rb`, `DraftEggs`: the trainer's egg picks (poke-drafter's egg_pick rule `each`), a line beside the roster
   signed with the link's code (`draft-eggs v1 <hatch|mark> ...`): marks the drafted choices where the player chooses
