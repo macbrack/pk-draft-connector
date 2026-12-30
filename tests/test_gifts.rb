@@ -141,3 +141,49 @@ check("and is read: who it was against, the result, the team as it went in, the 
       link && link['vs'] == 'Ash' && link['result'] == 'won' && link['team'][0]['pid'] == 7 &&
       link['team'][0]['item'] == 'Life Orb' && link['foe'] == [{ 'd' => 95, 's' => 'ONIX', 'f' => 0, 'l' => 50, 'pid' => 11 }],
       link.inspect)
+
+# Reborn's online play (Scripts/Online/Connect&Register&Login&New.rb, class Connect) runs its own screen from the
+# Pokegear: it saves first, then plays battles one after another without going back to the map, and the game can
+# close from there (or the connection drop it). So a link battle is posted as soon as the player's party is back
+# (restore_trainer_party), not at the next overworld look, and the screen keeps posting while the party is home.
+$Trainer.party = [mon]
+class << $Trainer; attr_accessor :storedOnlineParty; end
+$Trainer.storedOnlineParty = []
+class Connect
+  def initialize(foe) @foe = foe end
+  def update; end   # the screen's frame: $network.listen, the viewport, Graphics.update
+  def backup_trainer_party
+    $Trainer.storedOnlineParty = $Trainer.party.map(&:clone)
+  end
+  def restore_trainer_party
+    return if $Trainer.storedOnlineParty == []
+    $Trainer.party = $Trainer.storedOnlineParty
+    $Trainer.storedOnlineParty = []
+  end
+  def start_battle(opponent)
+    backup_trainer_party
+    PokeBattle_OnlineBattle.new($Trainer.party, [@foe], opponent).pbStartBattle(true)
+    restore_trainer_party
+    $menu_posts = $posts.length   # "You won the battle." and the menu wait here for the player
+  end
+end
+DraftHook.install
+$posts = []
+DraftTracker.define_singleton_method(:post) { |_link, mons, fp, *_| $posts << DraftWatch.payload[0]['events'].map { |e| e['k'] }; @sent = fp }
+DraftTracker.sent = DraftTracker.pending = nil
+DraftTracker.last_post = Time.now.to_i
+DraftWatch.look(LINK, DraftGame.held)   # the map's looks before the Pokegear opened
+DraftWatch.ledger['events'].clear
+Connect.new(foe).start_battle(ash)
+check("a link battle in Reborn's online screen is posted as the party comes back, before its menus",
+      $menu_posts == 1 && $posts.last.include?('link'), $posts.inspect)
+$Trainer.storedOnlineParty = [mon.clone]
+DraftTracker.urgent = true
+Connect.new(foe).update
+check("the online screen leaves the party alone while it's lent to a battle", $posts.length == 1, $posts.inspect)
+$Trainer.storedOnlineParty = []
+DraftTracker.urgent = false
+$Trainer.party[0].level = 51   # the party as start_battle gave it back
+DraftTracker.last_post = Time.now.to_i - DraftTracker::RETRY_AFTER
+2.times { DraftTracker.instance_variable_set(:@frames, DraftTracker::CHECK_EVERY); Connect.new(foe).update }   # changed, then held still
+check("and looks as the map does once the party is home (a change, a post that failed)", $posts.length == 2, $posts.inspect)

@@ -103,3 +103,21 @@ end
 DraftHook.around('PokeBattle_OnlineBattle', :pbStartBattle, :link) do |game, *args|
   DraftWatch.linked(self) { game.call(*args) }
 end
+
+# Online play is a screen of its own (Scripts/Online/Connect&Register&Login&New.rb, Connect), opened from the
+# Pokegear after a save: battles follow one another there without the map, and the game can close from it, or a
+# dropped connection end it, losing what was seen since that save. So a link battle is posted as soon as
+# start_battle hands the player's party back (restore_trainer_party; the one in battle is a healed copy), and the
+# screen's frames look as the map's do while the party is home, so a failed post is tried again.
+DraftHook.around('Connect', :restore_trainer_party, :tracker) do |game, *args|
+  result = game.call(*args)
+  DraftTracker.now
+  result
+end
+
+DraftHook.around('Connect', :update, :tracker) do |game, *args|
+  result = game.call(*args)
+  lent = $Trainer.respond_to?(:storedOnlineParty) ? $Trainer.storedOnlineParty : nil
+  DraftTracker.tick if lent.nil? || lent.empty?
+  result
+end
