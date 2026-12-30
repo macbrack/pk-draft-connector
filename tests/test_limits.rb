@@ -70,6 +70,13 @@ check("the post carries Reborn Tools' settings in force, the version, that it ke
       report == { 'reborn-tools' => { 'version' => '1.18.0', 'follows' => true,
                                       'set' => { 'candy' => 20, 'gun' => true, 'breeder' => false },
                                       'limits' => { 'candy' => 20, 'breeder' => 'off' } } }, report.inspect)
+module RebornSettings
+  def self.reported(tag) = tag == :odd ? 1 : value(tag)
+end
+check("a pack that reports a named value by its worth is read that way (Candy Sell Value's Scaled as 1)",
+      L.report['reborn-tools']['set'] == { 'candy' => 20, 'gun' => true, 'breeder' => false, 'odd' => 1 },
+      L.report.inspect)
+RebornSettings.singleton_class.send(:remove_method, :reported)
 RebornSettings.singleton_class.send(:remove_method, :limit)
 check("an older pack doesn't keep to limits", L.report['reborn-tools']['follows'] == false)
 payload = DraftWatch.payload[0]

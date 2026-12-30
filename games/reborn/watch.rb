@@ -52,7 +52,9 @@ module DraftGame
     # a switch, the amount or false (off) for an amount.
     def pack_settings
       return candy_alone unless defined?(RebornSettings) && RebornSettings.respond_to?(:list) && RebornSettings.respond_to?(:value)
-      set = RebornSettings.list.to_h { |s| [s.tag.to_s, RebornSettings.value(s.tag)] }
+      # `reported` (Reborn Tools 1.32+) gives a setting of named values by its worth (Candy Sell Value's Scaled, Zero)
+      read = RebornSettings.respond_to?(:reported) ? :reported : :value
+      set = RebornSettings.list.to_h { |s| [s.tag.to_s, RebornSettings.send(read, s.tag)] }
                           .select { |_, v| v == true || v == false || v.is_a?(Integer) }
       version = defined?(RebornTools::VERSION) ? RebornTools::VERSION.to_s : nil
       { 'reborn-tools' => { 'version' => version, 'follows' => RebornSettings.respond_to?(:limit), 'set' => set }.compact }

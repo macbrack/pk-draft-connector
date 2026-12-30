@@ -5,7 +5,8 @@
 #
 #   draft-limits v1 <pack> <setting>=<off|most>,... <signature>
 #
-# `off` keeps the setting off; a number is the most an amount setting may be. The pack reads them itself (`for`) and
+# `off` keeps the setting off; a number is the most an amount setting may be, or a named value's worth (Reborn Tools'
+# Candy Sell Value: Off 2, Scaled 1, Zero 0). The pack reads them itself (`for`) and
 # keeps its settings within them while the linked save is played; the connector only carries them, and reports what
 # the pack's settings are in force (`report`, the post's `watch.tools`) so the bot sees a game that doesn't keep to
 # them. No line for a pack (an older bot, a draft without limits): nothing is limited.
