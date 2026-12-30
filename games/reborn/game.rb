@@ -21,6 +21,12 @@ module DraftGame
       other_character? ? $Trainer.tempid : $Trainer.id
     end
 
+    # Whether the relearner teaches egg moves now: AllGen's `eggmoves` code turns on switch 3085
+    # (patch/Mods/RebornScripts.rb), which its relearner checks (MoveTutor.rb, pbRelearnMoveTutorEggMoves).
+    def egg_moves?
+      !!($game_switches && $game_switches[3085])
+    end
+
     # Reborn's trainer card has one set of badge pictures (Graphics/Pictures/badges).
     def badge_art
       0

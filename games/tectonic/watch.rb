@@ -109,6 +109,19 @@ module DraftGame
         'tid' => tid.is_a?(Integer) ? tid : nil }
     end
 
+    # What the player can teach now (DraftTracker.learnable): the move of each TM and HM in the bag (GameData::Item's
+    # is_machine? and move). Tectonic's tutors and relearner aren't read.
+    def learnable
+      bag = $PokemonBag
+      return {} unless defined?(GameData::Item) && bag.respond_to?(:pockets) && bag.pockets
+      tms = bag.pockets.compact.flatten(1).select { |e| e.is_a?(Array) && e[1].to_i > 0 }.map do |item, _|
+        data = GameData::Item.try_get(item)
+        data && data.respond_to?(:is_machine?) && data.is_machine? ? data.move : nil
+      end
+      move = ->(m) { defined?(GameData::Move) ? GameData::Move.try_get(m) || m : m }
+      { 'tms' => tms.compact.uniq.map { |m| named(move.(m)) }.compact }
+    end
+
     # The items the player has: the bag's pockets and the PC's item storage, each as [name, how many].
     def items
       bag = $PokemonBag

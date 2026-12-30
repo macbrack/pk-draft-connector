@@ -93,6 +93,20 @@ module DraftGame
         'tid' => tid.is_a?(Integer) ? tid : nil }
     end
 
+    # What the player can teach now (DraftTracker.learnable): the move of each TM and HM in the bag (pbIsTM?,
+    # pbGetTM: Scripts/Items.rb), the tutors unlocked ($Trainer.tutorlist, pbGetTutorableMoves; a save from before
+    # they were kept by move holds numbers until a tutor is opened, which are left out) and, where the game's own
+    # relearner teaches egg moves now (`egg_moves?`, each game's), `eggs`.
+    def learnable
+      bag = $PokemonBag
+      held = bag.respond_to?(:pockets) && bag.pockets ? bag.pockets.compact.flatten(1) : []
+      tm = respond_to?(:pbIsTM?, true) && respond_to?(:pbGetTM, true)
+      tms = tm ? held.map { |e| e.is_a?(Array) ? e[0] : e }.select { |i| i && pbIsTM?(i) }.map { |i| pbGetTM(i) } : []
+      tutors = $Trainer.respond_to?(:tutorlist) && $Trainer.tutorlist.is_a?(Array) ? $Trainer.tutorlist : []
+      name = ->(moves) { moves.select { |m| m.is_a?(Symbol) }.uniq.map { |m| named(:getMoveName, m) } }
+      { 'tms' => name.(tms), 'tutors' => name.(tutors), 'eggs' => (true if egg_moves?) }.compact
+    end
+
     # The items the player has: the bag's pockets and the PC's item storage, each as [name, how many].
     def items
       bag = $PokemonBag
