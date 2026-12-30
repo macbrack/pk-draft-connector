@@ -1,6 +1,6 @@
 # Pokemon Draft Connector: guide for agents and developers
 
-The one guide for changing this repo. `CLAUDE.md` only imports it; edit this file. README says what the mod does.
+The one guide for changing this repo. `CLAUDE.md` only imports it; edit this file. README says what the mod does. `docs/roadmap.md` holds what's approved and next, and ideas awaiting MacLeod (craft:roadmap).
 
 ## Purpose
 Connects fan games to the draft bot (macbrack/poke-drafter): box and trainer card sync, battle blocking of undrafted
