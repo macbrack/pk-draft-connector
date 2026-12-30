@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.34.1 - 2026-12-30
+- Reborn: a tournament battle played through Online Play reaches the draft bot as soon as it ends, not only once you leave Online Play, so closing the game from the Online Play screen afterwards no longer loses it.
+
 ## 1.34.0 - 2026-12-30
 - Your boxed Pokemon now reach the bot with their held item, moves, ability and nature, like your party's, so team advice can count the moves each one knows.
 - The bot also hears which TMs, HMs and move tutors you have, and whether the relearner teaches egg moves yet, so it can tell what each Pokemon could learn right now.
