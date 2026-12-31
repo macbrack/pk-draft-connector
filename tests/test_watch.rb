@@ -158,9 +158,18 @@ caught = Mon.new(:RATTATA, 5)
 $Trainer.party << caught
 look.()
 e = take.()
-check("a Pokemon made in play is new, from the game", e.length == 1 && e[0]['k'] == 'new' && e[0]['o'] == 'game' &&
-      e[0]['s'] == 'RATTATA' && e[0]['d'] == 19, e.inspect)
-check("and is nothing urgent: it rides the next routine post", !W.urgent?)
+check("a Pokemon made in play (caught, gifted, hatched, bred) is play's own: no event, as nobody judges it",
+      e.empty?, e.inspect)
+check("and nothing urgent", !W.urgent?)
+check("but it's known, so a second copy of it would show", W.ledger['known'][caught.personalID] == 1)
+
+# Reborn Tools' Incubator Tools breed up to 300 Day Care eggs at once, straight into the PC (zzzz_incubator_utilities.rb):
+# an event each pushed out everything waiting past the newest 200 ("older reports were lost", Boo League 9, 2026-12-30)
+$PokemonStorage.boxes << Box.new(Array.new(300) { Mon.new(:BULBASAUR, 1).tap { |m| m.eggsteps = 5120 } })
+look.()
+check("a box of 300 bred eggs notes nothing and loses nothing", W.ledger['events'].empty? && W.ledger['dropped'].zero?,
+      [W.ledger['events'].length, W.ledger['dropped']].inspect)
+$PokemonStorage.boxes.pop
 
 
 pbDebugMenu
