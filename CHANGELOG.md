@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.34.3 - 2026-12-31
+- Breeding a big batch of eggs with Reborn Tools' Incubator no longer makes fair play report "older reports were lost". Pokemon you catch, are given, hatch or breed aren't listed in fair play reports any more, since nothing ever flagged them, so a batch can't push out the reports that matter.
+
 ## 1.34.2 - 2026-12-30
 - Fair play now sees whether Reborn Tools' Candy Sell Value is Scaled or Zero (Reborn Tools 1.32 or newer), so a draft that requires one can check it.
 
