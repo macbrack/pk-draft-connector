@@ -5,7 +5,8 @@
 # What it reports:
 # - Debug: whether the game runs in debug mode, every debug menu command chosen and what the menu changed about the
 #   money, badges and items, and every Pokemon changed through the debug menu (and which of its details changed).
-# - Pokemon that come from nowhere: each new Pokemon in the party, boxes or day care, with where it came from. Every
+# - Pokemon that come from nowhere: each new Pokemon in the party, boxes or day care that play didn't make (caught,
+#   gifted, hatched and bred ones aren't noted), with where it came from. Every
 #   Pokemon the game makes is stamped as it's made (made in the debug menu, in a trade, or in play), so one with no
 #   stamp was made outside the game (a save editor) or before the connector was installed; a second copy of a
 #   Pokemon the player already has is a duplicate. Evolution's own copy (Shedinja) is stamped as made in play.
@@ -117,9 +118,9 @@ module DraftWatch
       fault(e)
     end
 
-    # Everything but play's own: a Pokemon caught, gifted or got from one of the game's characters, and such a trade.
+    # Everything but play's own: a Pokemon got from one of the game's characters, and such a trade.
     def urgent_kind?(kind, fields)
-      !(kind == 'new' && %w[game trade].include?(fields['o'])) && !(kind == 'trade' && !fields['online']) &&
+      !(kind == 'new' && fields['o'] == 'trade') && !(kind == 'trade' && !fields['online']) &&
         kind != 'fight'   # every trainer battle: sent with the save, not a post of its own
     end
 
@@ -200,6 +201,9 @@ module DraftWatch
         if had.zero?
           from = mon.instance_variable_get(:@draft_from)
           from = ['none'] unless from.is_a?(Array) && !from.empty?
+          # play's own (caught, gifted, hatched, bred) is known but never noted: nobody judges it, and Reborn Tools'
+          # Incubator breeds 300 eggs at once, which pushed everything else waiting out of the KEEP newest
+          next if from[0].to_s == 'game'
           note('new', mon_fields(mon).merge('o' => from[0].to_s, 'w' => from[1]).compact)
         elsif holders.none? { |p| p.instance_variable_get(:@draft_from) == ['copy'] }
           note('copy', mon_fields(mon))   # a copy evolution made (Shedinja) is the game's own
