@@ -75,7 +75,7 @@ club. Never commit a link file (`draft_link*.json`): it holds the link's secret 
   save. Where each Pokemon came from is stamped as it's made (`PokemonHook`); the debug menu, battles, field moves, saving,
   loading and trades are each game's hooks (`games/<game>/watch.rb`, with the engine's shared ones in
   `games/rebornverse/watch.rb`), which also give the game's difficulty, codes and code packs (`fair_settings`,
-  `code_packs`), its file digests (`game_files`) and the baseline's reads (`places`, `mon_detail`, `items`). It
+  `code_packs`), how its battles share Mega Evolution and Gigantamax (`mega_slots`: Reborn's AllGen option), its file digests (`game_files`) and the baseline's reads (`places`, `mon_detail`, `items`). It
   only reports: the bot judges.
 - `games/<game>/battle.rb`, `marks.rb`: that game's battle blocking and marks. Rejuvenation blocks with the engine's
   battle-only `unusable` flag; Reborn and Tectonic have none, so a battle-long mark does it (Reborn: the battle's own

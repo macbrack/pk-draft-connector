@@ -36,6 +36,11 @@ module DraftGame
       {}
     end
 
+    # How a battle shares Mega Evolution and Gigantamax (Reborn's `mega_slots`): Tectonic has neither, so nothing is said.
+    def mega_slots
+      nil
+    end
+
     # Mod packs whose settings a draft can limit (core/limits.rb): none known for Tectonic.
     def pack_settings
       {}
