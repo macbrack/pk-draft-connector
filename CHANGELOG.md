@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.35.0 - 2027-01-02
+- Reborn: the connector tells the draft bot whether AllGen's Split Mega/Gmax option is on, so Recommend knows a Gigantamax leaves your Mega free.
+
 ## 1.34.3 - 2026-12-31
 - Breeding a big batch of eggs with Reborn Tools' Incubator no longer makes fair play report "older reports were lost". Pokemon you catch, are given, hatch or breed aren't listed in fair play reports any more, since nothing ever flagged them, so a batch can't push out the reports that matter.
 
