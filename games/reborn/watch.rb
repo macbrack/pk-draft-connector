@@ -28,6 +28,14 @@ module DraftGame
       "#{mode ? mode.last : 'Reborn'} (#{$Settings.battlestyle.to_i == 1 ? 'Set' : 'Shift'})"
     end
 
+    # How a battle lets the player use Mega Evolution and Gigantamax: AllGen's Split Mega/Gmax option (patch/Mods/
+    # Split Mega and Gigantamax.rb, Options > "Split Mega/Gmax", $Settings.splitMegaGmax, 0 Off by default) makes them
+    # one use each a battle ('apart'); off, the one Mega a battle is either ('shared'). nil without the option.
+    def mega_slots
+      return nil unless $Settings.respond_to?(:splitMegaGmax)
+      $Settings.splitMegaGmax.to_i == 1 ? 'apart' : 'shared'
+    end
+
     # Its big fights besides gyms, the Elite Four and the Champion.
     def big_fight?(vs)
       BIG_FIGHTS.include?(vs)

@@ -622,6 +622,13 @@ check("the post carries the session, debug mode, the version and the settings",
 check("and the game's packs, by name, with only the codes the game has",
       watch['packs'] == { 'qol' => %w[qolcode doublemoney] }, watch['packs'].inspect)
 check("and no roster while there's none", !watch.key?('roster'))
+check("and nothing on Mega and Gigantamax while the game has no Split Mega/Gmax option", !watch.key?('mega'))
+settings = $Settings
+$Settings = Struct.new(:battleMode, :battlestyle, :splitMegaGmax).new(0, 0, 0)
+check("AllGen's Split Mega/Gmax off: one Mega Evolution or Gigantamax a battle", W.payload[0]['mega'] == 'shared')
+$Settings.splitMegaGmax = 1
+check("and on: one of each", W.payload[0]['mega'] == 'apart')
+$Settings = settings
 DraftRoster.bits = DraftRoster.parse(DraftRoster::PREFIX + 'Ag==')   # Bulbasaur (1) drafted, Rattata (19) not
 DraftRoster.roster_id = '555'
 launched = DraftRoster.instance_variable_get(:@launched)

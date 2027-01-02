@@ -505,7 +505,7 @@ module DraftWatch
       out = { 'session' => session, 'debug' => DraftGame.debug?, 'setup' => DraftGame.setup_run?,
               'version' => DraftGame.connector_version, 'difficulty' => now['difficulty'], 'codes' => now['codes'],
               'packs' => DraftGame.code_packs, 'dropped' => led['dropped'].to_i, 'events' => events,
-              'tools' => DraftLimits.report }
+              'tools' => DraftLimits.report, 'mega' => DraftGame.mega_slots }
       at, play, count = led['last_save']
       out['saved'] = { 'at' => at.to_i, 'play' => play.to_i, 'count' => count.to_i } if at
       out['files'] = @files if @files && !@files_sent

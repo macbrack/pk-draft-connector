@@ -29,6 +29,11 @@ module DraftGame
       end
     end
 
+    # How a battle shares Mega Evolution and Gigantamax (Reborn's `mega_slots`): Rejuvenation has no option for it, so nothing is said.
+    def mega_slots
+      nil
+    end
+
     # Mod packs whose settings a draft can limit (core/limits.rb): none known for Rejuvenation.
     def pack_settings
       {}
